@@ -40,6 +40,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private HttpConnection activeHttp;
     private VolumeControl volume;
     private boolean volumeUnavailable = false;
+    private boolean preparing = false;
+    private volatile int playbackGeneration = 0;
+    private boolean downloadBusy = false;
     private boolean paused = false;
     private boolean repeat = false;
     private boolean shuffle = false;
@@ -48,6 +51,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private Vector queue = new Vector();
     private Vector queueTitles = new Vector();
     private Vector jamendoUrls = new Vector();
+    private Vector jamendoDownloadUrls = new Vector();
+    private Vector jamendoDownloadAllowed = new Vector();
+    private Vector jamendoTrackIds = new Vector();
     private Vector jamendoTitles = new Vector();
     private Vector jamendoLicenses = new Vector();
     private Vector jamendoArtists = new Vector();
@@ -86,6 +92,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private static final Command MORE = new Command("Ещё треки", Command.SCREEN, 4);
     private static final Command SCAN = new Command("Сканировать всю память", Command.SCREEN, 3);
     private static final Command SCAN_FOLDER = new Command("Сканировать эту папку", Command.SCREEN, 2);
+    private static final Command OPEN_PLAYER = new Command("Открыть плеер", Command.SCREEN, 0);
+    private static final Command DOWNLOAD = new Command("Скачать трек", Command.SCREEN, 3);
 
     public void startApp() {
         display = Display.getDisplay(this);
@@ -138,6 +146,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         HomeCanvas() {
             setFullScreenMode(true);
             addCommand(OPEN);
+            addCommand(OPEN_PLAYER);
             addCommand(new Command("Сейчас", Command.SCREEN, 2));
             setCommandListener(YandexMusicMIDlet.this);
         }
@@ -218,6 +227,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
         private void showLibrary() {
         trackList = makeTrackList("Моя музыка", library);
+        trackList.addCommand(OPEN_PLAYER);
         trackList.addCommand(PLAY);
         trackList.addCommand(ADD_TO_LIST);
         trackList.addCommand(REMOVE);
@@ -235,6 +245,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showFavorites() {
         favoritesList = makeTrackList("Избранное", favorites);
+        favoritesList.addCommand(OPEN_PLAYER);
         favoritesList.addCommand(PLAY);
         favoritesList.addCommand(REMOVE);
         favoritesList.addCommand(CLEAR);
@@ -247,6 +258,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         playlistsList = new List("Плейлисты", List.IMPLICIT);
         for (int i = 0; i < playlists.size(); i++) playlistsList.append((String)playlists.elementAt(i), null);
         if (playlists.size() == 0) playlistsList.append("Плейлистов пока нет", null);
+        playlistsList.addCommand(OPEN_PLAYER);
         playlistsList.addCommand(NEW_LIST);
         playlistsList.addCommand(ADD_TO_LIST);
         playlistsList.addCommand(BACK);
@@ -289,6 +301,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             try { if (dir != null) dir.close(); } catch (Exception ignored) { }
         }
         folderEntries = entries;
+        folderList.addCommand(OPEN_PLAYER);
         folderList.addCommand(ADD);
         folderList.addCommand(SCAN_FOLDER);
         folderList.addCommand(SCAN);
@@ -660,7 +673,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private class PlayerCanvas extends Canvas {
         PlayerCanvas() {
             setFullScreenMode(true);
-            addCommand(PREV); addCommand(NEXT); addCommand(PLAY);
+            addCommand(OPEN_PLAYER); addCommand(PREV); addCommand(NEXT); addCommand(PLAY);
             addCommand(STOP); addCommand(FAVORITE); addCommand(BACK);
             setCommandListener(YandexMusicMIDlet.this);
         }
@@ -780,9 +793,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void createPlaylist() {
         final TextBox box = new TextBox("Новый плейлист", "", 32, TextField.ANY);
-        box.addCommand(SAVE); box.addCommand(BACK);
+        box.addCommand(OPEN_PLAYER); box.addCommand(SAVE); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
+                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
                 if (c == BACK) showPlaylists();
                 else {
                     String name = box.getString().trim();
@@ -802,9 +816,11 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (playlists.size() == 0) { createPlaylist(); return; }
         List l = new List("Добавить в плейлист", List.IMPLICIT);
         for (int i = 0; i < playlists.size(); i++) l.append((String)playlists.elementAt(i), null);
+        l.addCommand(OPEN_PLAYER);
         l.addCommand(BACK);
         l.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
+                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
                 if (c == BACK) showPlaylists();
                 else if (c == List.SELECT_COMMAND) {
                     int n = ((List)d).getSelectedIndex();
@@ -827,7 +843,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         final String playlistName = (String)playlists.elementAt(index);
         final Vector playlistTracks = loadVector(key);
         List l = makeTrackList(playlistName, playlistTracks);
-        l.addCommand(PLAY); l.addCommand(BACK);
+        l.addCommand(OPEN_PLAYER); l.addCommand(PLAY); l.addCommand(BACK);
         l.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
                 if (c == BACK) showPlaylists();
@@ -856,6 +872,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         catalogMenu.append("Хип-хоп", null);
         catalogMenu.append("Релакс", null);
         catalogMenu.append("Поиск по названию", null);
+        catalogMenu.addCommand(OPEN_PLAYER);
         catalogMenu.addCommand(BACK);
         catalogMenu.setCommandListener(this);
         display.setCurrent(catalogMenu);
@@ -863,9 +880,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showSearch() {
         final TextBox box = new TextBox("Поиск треков Jamendo", "", 100, TextField.ANY);
-        box.addCommand(SEARCH); box.addCommand(BACK);
+        box.addCommand(OPEN_PLAYER); box.addCommand(SEARCH); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
+                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
                 if (c == BACK) { showCatalogMenu(); return; }
                 final String query = box.getString().trim();
                 if (query.length() == 0) { alert("Поиск", "Введите название композиции."); return; }
@@ -892,6 +910,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 (mode.equals("new") ? "Новинки" :
                 (mode.equals("genre") ? "Жанр: " + genre : "Поиск: " + query)));
             jamendoUrls = new Vector();
+            jamendoDownloadUrls = new Vector();
+            jamendoDownloadAllowed = new Vector();
+            jamendoTrackIds = new Vector();
             jamendoTitles = new Vector();
             jamendoLicenses = new Vector();
             jamendoArtists = new Vector();
@@ -920,9 +941,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showJamendoConfig() {
         final TextBox box = new TextBox("Jamendo Client ID", jamendoClientId, 80, TextField.ANY);
-        box.addCommand(SAVE); box.addCommand(BACK);
+        box.addCommand(OPEN_PLAYER); box.addCommand(SAVE); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
+                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
                 if (c == BACK) { showHome(); return; }
                 jamendoClientId = box.getString().trim();
                 saveConfig();
@@ -937,7 +959,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         String request;
         request = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(jamendoClientId) +
             "&format=json&limit=30&offset=" + jamendoOffset +
-            "&audioformat=mp31&include=licenses&type=single+albumtrack";
+            "&audioformat=mp31&audiodlformat=mp31&include=licenses&type=single+albumtrack";
         if (jamendoMode.equals("popular")) request += "&order=popularity_total_desc&groupby=artist_id";
         else if (jamendoMode.equals("recommend")) request += "&featured=1&boost=popularity_month&groupby=artist_id";
         else if (jamendoMode.equals("new")) request += "&order=releasedate_desc";
@@ -993,12 +1015,18 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             if (close < 0) break;
             String object = json.substring(open, close + 1);
             String audio = jsonField(object, "audio");
+            String download = jsonField(object, "audiodownload");
+            boolean downloadAllowed = jsonBooleanField(object, "audiodownload_allowed");
+            String trackId = jsonPrimitiveField(object, "id");
             String title = jsonField(object, "name");
             String artist = jsonField(object, "artist_name");
             String cover = jsonField(object, "album_image");
             String license = jsonField(object, "license_ccurl");
             if (audio.length() > 0) {
                 jamendoUrls.addElement(audio);
+                jamendoDownloadUrls.addElement(download);
+                jamendoDownloadAllowed.addElement(new Boolean(downloadAllowed && download.length() > 0));
+                jamendoTrackIds.addElement(trackId);
                 jamendoTitles.addElement(title);
                 jamendoArtists.addElement(artist);
                 jamendoCoverUrls.addElement(cover);
@@ -1064,6 +1092,35 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         return value.toString();
     }
 
+    private boolean jsonBooleanField(String object, String field) {
+        String key = ((char)34) + field + ((char)34);
+        int p = object.indexOf(key);
+        if (p < 0) return false;
+        p = object.indexOf(':', p + key.length());
+        if (p < 0) return false;
+        p++;
+        while (p < object.length() && object.charAt(p) <= ' ') p++;
+        return object.regionMatches(true, p, "true", 0, 4) || object.regionMatches(true, p, "1", 0, 1);
+    }
+
+    private String jsonPrimitiveField(String object, String field) {
+        String key = ((char)34) + field + ((char)34);
+        int p = object.indexOf(key);
+        if (p < 0) return "";
+        p = object.indexOf(':', p + key.length());
+        if (p < 0) return "";
+        p++;
+        while (p < object.length() && object.charAt(p) <= ' ') p++;
+        if (p < object.length() && object.charAt(p) == (char)34) return jsonField(object, field);
+        int end = p;
+        while (end < object.length()) {
+            char c = object.charAt(end);
+            if (c == ',' || c == '}' || c <= ' ') break;
+            end++;
+        }
+        return object.substring(p, end);
+    }
+
     private String jamendoDisplayTitle(int index) {
         if (index < 0 || index >= jamendoTitles.size()) return "";
         String artist = index < jamendoArtists.size() ? (String)jamendoArtists.elementAt(index) : "";
@@ -1119,8 +1176,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         private int top = 0;
         JamendoCanvas() {
             setFullScreenMode(true);
+            addCommand(OPEN_PLAYER);
             addCommand(PLAY);
             addCommand(FAVORITE);
+            addCommand(DOWNLOAD);
             if (jamendoHasMore) addCommand(MORE);
             addCommand(BACK);
             setCommandListener(YandexMusicMIDlet.this);
@@ -1191,9 +1250,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         urlField = new TextField("HTTP/HTTPS URL:", "", 220, TextField.URL);
         f.append(urlField);
         f.append("Можно открыть прямой аудиофайл или поток, доступный телефону.");
-        f.addCommand(PLAY); f.addCommand(BACK);
+        f.addCommand(OPEN_PLAYER); f.addCommand(PLAY); f.addCommand(BACK);
         f.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
+                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
                 if (c == BACK) showHome();
                 else {
                     String url = urlField.getString().trim();
@@ -1212,11 +1272,13 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         f.append("Случайный порядок: " + (shuffle ? "включён" : "выключен"));
         f.append("Библиотека и избранное сохраняются в памяти телефона (RMS).");
         f.append("Доступ к папкам требует JSR-75 и разрешения телефона.");
+        f.addCommand(OPEN_PLAYER);
         f.addCommand(new Command("Повтор", Command.SCREEN, 1));
         f.addCommand(new Command("Случайно", Command.SCREEN, 2));
         f.addCommand(CLEAR); f.addCommand(BACK);
         f.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
+                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
                 if (c == BACK) showHome();
                 else if (c.getLabel().equals("Повтор")) { repeat = !repeat; showSettings(); }
                 else if (c.getLabel().equals("Случайно")) { shuffle = !shuffle; showSettings(); }
@@ -1367,6 +1429,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     public void commandAction(Command c, Displayable d) {
+        if (c == OPEN_PLAYER) { showNowPlaying(); return; }
         if (d == homeCanvas) {
             if (c == OPEN) openHomeSelection(homeCanvas.selected);
             else if (c.getLabel().equals("Сейчас")) showNowPlaying();
@@ -1385,6 +1448,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             int selected = jamendoCanvas.selected;
             if (c == BACK) showCatalogMenu();
             else if (c == PLAY) playJamendoTrack(selected);
+            else if (c == DOWNLOAD) downloadJamendoTrack(selected);
             else if (c == FAVORITE && selected >= 0 && selected < jamendoUrls.size()) {
                 String stream = (String)jamendoUrls.elementAt(selected);
                 if (!favorites.contains(stream)) { favorites.addElement(stream); saveVector(FAVORITES_STORE, favorites); }
@@ -1443,6 +1507,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             int selected = jamendoList.getSelectedIndex();
             if (c == MORE) beginJamendoLoad(jamendoMode, jamendoQuery, jamendoGenre, false);
             else if (c == PLAY || c == List.SELECT_COMMAND) playJamendoTrack(selected);
+            else if (c == DOWNLOAD) downloadJamendoTrack(selected);
             else if (c == FAVORITE && selected >= 0 && selected < jamendoUrls.size()) {
                 String stream = (String)jamendoUrls.elementAt(selected);
                 if (!favorites.contains(stream)) {
