@@ -508,9 +508,17 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
             String json = new String(output.toByteArray(), "UTF-8");
-            if (json.indexOf("\"status\":\"success\"") < 0 && json.indexOf("\"status\": \"success\"") < 0)
-                throw new IOException("Jamendo API вернул ошибку: " + json);
-            int before = jamendoUrls.size();
+            int headersStart = json.indexOf("\"headers\"");
+            int headersOpen = headersStart < 0 ? -1 : json.indexOf('{', headersStart);
+            int headersClose = headersOpen < 0 ? -1 : findJsonObjectEnd(json, headersOpen);
+            if (headersClose < 0) throw new IOException("Некорректный ответ Jamendo API.");
+            String headers = json.substring(headersOpen, headersClose + 1);
+            String apiStatus = jsonField(headers, "status");
+            if (!"success".equals(apiStatus)) {
+                String apiError = jsonField(headers, "error_message");
+                if (apiError.length() == 0) apiError = "неизвестная ошибка API";
+                throw new IOException("Jamendo: " + apiError);
+            }
             parseJamendoResults(json);
             int added = jamendoUrls.size() - before;
             jamendoHasMore = added == 30;
