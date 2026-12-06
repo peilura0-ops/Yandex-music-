@@ -519,6 +519,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 if (apiError.length() == 0) apiError = "неизвестная ошибка API";
                 throw new IOException("Jamendo: " + apiError);
             }
+            int before = jamendoUrls.size();
             parseJamendoResults(json);
             int added = jamendoUrls.size() - before;
             jamendoHasMore = added == 30;
