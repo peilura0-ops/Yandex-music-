@@ -23,6 +23,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private List favoritesList;
     private List playlistsList;
     private List jamendoList;
+    private List catalogMenu;
     private Form nowForm;
     private TextField urlField;
     private Gauge volumeGauge;
@@ -45,6 +46,12 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private Vector jamendoTitles = new Vector();
     private Vector jamendoLicenses = new Vector();
     private String jamendoClientId = "";
+    private String jamendoMode = "popular";
+    private String jamendoQuery = "";
+    private String jamendoGenre = "";
+    private String jamendoCatalogTitle = "Популярные";
+    private int jamendoOffset = 0;
+    private boolean jamendoHasMore = false;
     private Vector favorites = new Vector();
     private Vector playlists = new Vector();
     private int queueIndex = -1;
@@ -68,6 +75,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private static final Command NEW_LIST = new Command("Новый плейлист", Command.SCREEN, 2);
     private static final Command ADD_TO_LIST = new Command("Добавить текущий", Command.SCREEN, 2);
     private static final Command CLEAR = new Command("Очистить", Command.SCREEN, 4);
+    private static final Command MORE = new Command("Ещё треки", Command.SCREEN, 4);
 
     public void startApp() {
         display = Display.getDisplay(this);
@@ -388,40 +396,78 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         display.setCurrent(l);
     }
 
+    private void showCatalogMenu() {
+        if (jamendoClientId.length() == 0) {
+            alert("Jamendo API", "Сначала укажите Client ID в настройках.");
+            showJamendoConfig();
+            return;
+        }
+        catalogMenu = new List("Каталог Jamendo", List.IMPLICIT);
+        catalogMenu.append("Популярные треки", null);
+        catalogMenu.append("Новые композиции", null);
+        catalogMenu.append("Рок", null);
+        catalogMenu.append("Электронная музыка", null);
+        catalogMenu.append("Джаз", null);
+        catalogMenu.append("Классика", null);
+        catalogMenu.append("Хип-хоп", null);
+        catalogMenu.append("Релакс", null);
+        catalogMenu.append("Поиск по названию", null);
+        catalogMenu.addCommand(BACK);
+        catalogMenu.setCommandListener(this);
+        display.setCurrent(catalogMenu);
+    }
+
     private void showSearch() {
-        final TextBox box = new TextBox("Поиск в Jamendo", "", 100, TextField.ANY);
+        final TextBox box = new TextBox("Поиск треков Jamendo", "", 100, TextField.ANY);
         box.addCommand(SEARCH); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
-                if (c == BACK) { showHome(); return; }
+                if (c == BACK) { showCatalogMenu(); return; }
                 final String query = box.getString().trim();
-                if (query.length() == 0) { alert("Поиск", "Введите название композиции или исполнителя."); return; }
-                if (jamendoClientId.length() == 0) {
-                    alert("Jamendo API", "Сначала укажите Client ID в пункте настройки.");
-                    showJamendoConfig();
-                    return;
-                }
-                Alert wait = new Alert("Jamendo", "Загружаем каталог...", null, AlertType.INFO);
-                wait.setTimeout(Alert.FOREVER);
-                display.setCurrent(wait);
-                Thread worker = new Thread(new Runnable() {
-                    public void run() {
-                        try {
-                            searchJamendo(query);
-                            display.callSerially(new Runnable() {
-                                public void run() { showJamendoResults(query); }
-                            });
-                        } catch (final Exception error) {
-                            display.callSerially(new Runnable() {
-                                public void run() { alert("Ошибка Jamendo", error.toString()); }
-                            });
-                        }
-                    }
-                });
-                worker.start();
+                if (query.length() == 0) { alert("Поиск", "Введите название композиции."); return; }
+                beginJamendoLoad("search", query, "", true);
             }
         });
         display.setCurrent(box);
+    }
+
+    private void beginJamendoLoad(final String mode, final String query, final String genre, final boolean reset) {
+        if (jamendoClientId.length() == 0) {
+            alert("Jamendo API", "Сначала укажите Client ID в настройках.");
+            showJamendoConfig();
+            return;
+        }
+        if (reset) {
+            jamendoMode = mode;
+            jamendoQuery = query;
+            jamendoGenre = genre;
+            jamendoOffset = 0;
+            jamendoHasMore = false;
+            jamendoCatalogTitle = mode.equals("popular") ? "Популярные" :
+                (mode.equals("new") ? "Новинки" :
+                (mode.equals("genre") ? "Жанр: " + genre : "Поиск: " + query));
+            jamendoUrls = new Vector();
+            jamendoTitles = new Vector();
+            jamendoLicenses = new Vector();
+        }
+        Alert wait = new Alert("Jamendo", "Загружаем список треков...", null, AlertType.INFO);
+        wait.setTimeout(Alert.FOREVER);
+        display.setCurrent(wait);
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    requestJamendoPage();
+                    display.callSerially(new Runnable() {
+                        public void run() { showJamendoResults(); }
+                    });
+                } catch (final Exception error) {
+                    display.callSerially(new Runnable() {
+                        public void run() { alert("Ошибка Jamendo", error.toString()); }
+                    });
+                }
+            }
+        });
+        worker.start();
     }
 
     private void showJamendoConfig() {
@@ -439,12 +485,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         display.setCurrent(box);
     }
 
-    private void searchJamendo(String query) throws Exception {
-        jamendoUrls = new Vector();
-        jamendoTitles = new Vector();
-        jamendoLicenses = new Vector();
+    private void requestJamendoPage() throws Exception {
         String request = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(jamendoClientId) +
-            "&format=json&limit=30&audioformat=mp31&include=licenses&type=single+albumtrack&search=" + encode(query);
+            "&format=json&limit=30&offset=" + jamendoOffset +
+            "&audioformat=mp31&include=licenses&type=single+albumtrack";
+        if (jamendoMode.equals("popular")) request += "&order=popularity_total_desc";
+        else if (jamendoMode.equals("new")) request += "&order=releasedate_desc";
+        else if (jamendoMode.equals("genre")) request += "&featured=1&tags=" + encode(jamendoGenre);
+        else if (jamendoMode.equals("search")) request += "&namesearch=" + encode(jamendoQuery);
+
         HttpConnection connection = null;
         InputStream input = null;
         try {
@@ -458,8 +507,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             byte[] buffer = new byte[512];
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            parseJamendoResults(new String(output.toByteArray(), "UTF-8"));
-            if (jamendoUrls.size() == 0) throw new IOException("Каталог не вернул доступных аудиопотоков.");
+            String json = new String(output.toByteArray(), "UTF-8");
+            if (json.indexOf("\"status\":\"success\"") < 0 && json.indexOf("\"status\": \"success\"") < 0)
+                throw new IOException("Jamendo API вернул ошибку: " + json);
+            int before = jamendoUrls.size();
+            parseJamendoResults(json);
+            int added = jamendoUrls.size() - before;
+            jamendoHasMore = added == 30;
+            jamendoOffset += added;
+            if (jamendoUrls.size() == 0) throw new IOException("В этом разделе пока нет треков.");
         } finally {
             try { if (input != null) input.close(); } catch (Exception ignored) { }
             try { if (connection != null) connection.close(); } catch (Exception ignored) { }
@@ -545,12 +601,13 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         return value.toString();
     }
 
-    private void showJamendoResults(String query) {
-        jamendoList = new List("Jamendo: " + query, List.IMPLICIT);
+    private void showJamendoResults() {
+        jamendoList = new List("Jamendo: " + jamendoCatalogTitle, List.IMPLICIT);
         for (int i = 0; i < jamendoTitles.size(); i++) jamendoList.append((String)jamendoTitles.elementAt(i), null);
         if (jamendoTitles.size() == 0) jamendoList.append("Нет результатов", null);
         jamendoList.addCommand(PLAY);
         jamendoList.addCommand(FAVORITE);
+        if (jamendoHasMore) jamendoList.addCommand(MORE);
         jamendoList.addCommand(BACK);
         jamendoList.setCommandListener(this);
         display.setCurrent(jamendoList);
@@ -560,9 +617,11 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (index < 0 || index >= jamendoUrls.size()) return;
         queue = new Vector();
         queueTitles = new Vector();
-        queue.addElement(jamendoUrls.elementAt(index));
-        queueTitles.addElement(jamendoTitles.elementAt(index));
-        queueIndex = 0;
+        for (int i = 0; i < jamendoUrls.size(); i++) {
+            queue.addElement(jamendoUrls.elementAt(i));
+            queueTitles.addElement(jamendoTitles.elementAt(i));
+        }
+        queueIndex = index;
         currentTitle = (String)jamendoTitles.elementAt(index);
         String license = (String)jamendoLicenses.elementAt(index);
         playCurrent();
@@ -737,7 +796,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else if (n == 2) { currentFolder = ""; showFolderBrowser(); }
             else if (n == 3) showFavorites();
             else if (n == 4) showPlaylists();
-            else if (n == 5) showSearch();
+            else if (n == 5) showCatalogMenu();
             else if (n == 6) showJamendoConfig();
             else if (n == 7) showUrlEntry();
             else showSettings();
@@ -755,9 +814,23 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             if (c == NEW_LIST) createPlaylist();
             else if (c == ADD_TO_LIST) addCurrentToPlaylist();
             else if (c == List.SELECT_COMMAND) openPlaylist(playlistsList.getSelectedIndex());
+        } else if (d == catalogMenu) {
+            int selected = catalogMenu.getSelectedIndex();
+            if (c == List.SELECT_COMMAND) {
+                if (selected == 0) beginJamendoLoad("popular", "", "", true);
+                else if (selected == 1) beginJamendoLoad("new", "", "", true);
+                else if (selected == 2) beginJamendoLoad("genre", "", "rock", true);
+                else if (selected == 3) beginJamendoLoad("genre", "", "electronic", true);
+                else if (selected == 4) beginJamendoLoad("genre", "", "jazz", true);
+                else if (selected == 5) beginJamendoLoad("genre", "", "classical", true);
+                else if (selected == 6) beginJamendoLoad("genre", "", "hiphop", true);
+                else if (selected == 7) beginJamendoLoad("genre", "", "relaxation", true);
+                else if (selected == 8) showSearch();
+            }
         } else if (d == jamendoList) {
             int selected = jamendoList.getSelectedIndex();
-            if (c == PLAY || c == List.SELECT_COMMAND) playJamendoTrack(selected);
+            if (c == MORE) beginJamendoLoad(jamendoMode, jamendoQuery, jamendoGenre, false);
+            else if (c == PLAY || c == List.SELECT_COMMAND) playJamendoTrack(selected);
             else if (c == FAVORITE && selected >= 0 && selected < jamendoUrls.size()) {
                 String stream = (String)jamendoUrls.elementAt(selected);
                 if (!favorites.contains(stream)) {
