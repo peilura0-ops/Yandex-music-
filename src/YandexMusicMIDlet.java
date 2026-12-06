@@ -597,19 +597,14 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void requestJamendoPage() throws Exception {
         String request;
-        if (jamendoMode.equals("popular")) {
-            request = "https://api.jamendo.com/v3.0/charts/track/?client_id=" + encode(jamendoClientId) +
-                "&format=json&limit=30&offset=" + jamendoOffset +
-                "&audioformat=mp31&include=licenses";
-        } else {
-            request = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(jamendoClientId) +
-                "&format=json&limit=30&offset=" + jamendoOffset +
-                "&audioformat=mp31&include=licenses&type=single+albumtrack";
-            if (jamendoMode.equals("recommend")) request += "&featured=1&boost=popularity_month";
-            else if (jamendoMode.equals("new")) request += "&order=releasedate_desc";
-            else if (jamendoMode.equals("genre")) request += "&featured=1&tags=" + encode(jamendoGenre);
-            else if (jamendoMode.equals("search")) request += "&namesearch=" + encode(jamendoQuery);
-        }
+        request = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(jamendoClientId) +
+            "&format=json&limit=30&offset=" + jamendoOffset +
+            "&audioformat=mp31&include=licenses&type=single+albumtrack";
+        if (jamendoMode.equals("popular")) request += "&order=popularity_total_desc&groupby=artist_id";
+        else if (jamendoMode.equals("recommend")) request += "&featured=1&boost=popularity_month&groupby=artist_id";
+        else if (jamendoMode.equals("new")) request += "&order=releasedate_desc";
+        else if (jamendoMode.equals("genre")) request += "&featured=1&tags=" + encode(jamendoGenre);
+        else if (jamendoMode.equals("search")) request += "&namesearch=" + encode(jamendoQuery);
 
         HttpConnection connection = null;
         InputStream input = null;
