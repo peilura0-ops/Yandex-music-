@@ -26,7 +26,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private List jamendoList;
     private JamendoCanvas jamendoCanvas;
     private List catalogMenu;
-    private Form nowForm;\n    private PlayerCanvas playerCanvas;
+    private Form nowForm;
+    private PlayerCanvas playerCanvas;
     private TextField urlField;
     private Gauge volumeGauge;
     private Gauge seekGauge;
