@@ -117,11 +117,11 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private class HomeCanvas extends Canvas {
         private int selected = 0;
         private final String[] labels = {
-            "Поиск", "Каталог", "Моя музыка", "Избранное",
+            "Поиск", "Треки онлайн", "Моя музыка", "Избранное",
             "Плейлисты", "Папки телефона", "Плеер", "Настройки"
         };
         private final String[] hints = {
-            "Найти трек", "Jamendo", "На устройстве", "Любимые треки",
+            "Найти трек", "Jamendo • каталог", "На устройстве", "Любимые треки",
             "Мои подборки", "Локальные файлы", "Сейчас играет", "Параметры"
         };
 
@@ -719,8 +719,11 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     private void showJamendoResults() {
-        jamendoList = new List("Jamendo: " + jamendoCatalogTitle, List.IMPLICIT);
-        for (int i = 0; i < jamendoTitles.size(); i++) jamendoList.append((String)jamendoTitles.elementAt(i), null);
+        jamendoList = new List("Jamendo " + jamendoCatalogTitle + " (" + jamendoTitles.size() + ")", List.IMPLICIT);
+        for (int i = 0; i < jamendoTitles.size(); i++) {
+            String row = (i + 1) + ". " + (String)jamendoTitles.elementAt(i);
+            jamendoList.append(row, null);
+        }
         if (jamendoTitles.size() == 0) jamendoList.append("Нет результатов", null);
         jamendoList.addCommand(PLAY);
         jamendoList.addCommand(FAVORITE);
