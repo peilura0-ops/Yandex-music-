@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="YandexMusic5730" default="help" basedir=".">
+  <target name="help">
+    <echo>Yandex Music 5730 targets MIDP 2.0 / CLDC 1.1.</echo>
+    <echo>Set up a Java ME Wireless Toolkit and preverifier to build the installable JAR/JAD.</echo>
+    <echo>This project source has not yet been compiled or tested on the Nokia handset.</echo>
+  </target>
+</project>
