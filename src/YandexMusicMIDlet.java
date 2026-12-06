@@ -362,16 +362,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private void openPlaylist(int index) {
         if (index < 0 || index >= playlists.size()) return;
         String key = "YM_PL_" + safeName((String)playlists.elementAt(index));
-        Vector v = loadVector(key);
-        List l = makeTrackList((String)playlists.elementAt(index), v);
+        final String playlistName = (String)playlists.elementAt(index);
+        final Vector playlistTracks = loadVector(key);
+        List l = makeTrackList(playlistName, playlistTracks);
         l.addCommand(PLAY); l.addCommand(BACK);
         l.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
                 if (c == BACK) showPlaylists();
-                else if (c == PLAY) {
-                    List x = (List)d;
-                    Vector data = loadVector("YM_PL_" + safeName(x.getTitle()));
-                    playFrom(data, x.getSelectedIndex());
+                else if (c == PLAY || c == List.SELECT_COMMAND) {
+                    playFrom(playlistTracks, ((List)d).getSelectedIndex());
                 }
             }
         });
@@ -493,7 +492,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private String titleFromUri(String uri) {
         int p = uri.lastIndexOf('/');
         String s = p >= 0 ? uri.substring(p + 1) : uri;
-        try { return java.net.URLDecoder.decode(s, "UTF-8"); } catch (Exception e) { return s; }
+        return s;
     }
 
     private String safeName(String s) {
