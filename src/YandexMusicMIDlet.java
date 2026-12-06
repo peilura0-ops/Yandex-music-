@@ -575,13 +575,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                         localStream = localFile.openInputStream();
                         created = Manager.createPlayer(localStream, contentType(url));
                     } else if (url.indexOf("jamendo.com") >= 0) {
-                        // Fast path: let MMAPI stream the original URL. Only if the
-                        // device rejects its redirect, resolve the CDN URL as fallback.
-                        try {
-                            created = Manager.createPlayer(url);
-                        } catch (Exception directError) {
-                            created = createJamendoStreamPlayer(url);
-                        }
+                        // Jamendo's tracks/file endpoint performs the official stream redirect.
+                        // Resolve it first: older S60 MMAPI implementations often fail on redirects.
+                        created = createJamendoStreamPlayer(url);
                     } else {
                         created = Manager.createPlayer(url);
                     }
@@ -636,34 +632,40 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         worker.start();
     }
 
-    /** Resolve Jamendo CDN redirects only as a fallback; never buffer a whole track. */
+    /** Resolve the official Jamendo stream redirect before handing the final MP3 URL to S60 MMAPI. */
     private Player createJamendoStreamPlayer(String url) throws Exception {
         String target = url;
-        for (int attempt = 0; attempt < 6; attempt++) {
+        for (int attempt = 0; attempt < 8; attempt++) {
             HttpConnection connection = null;
             try {
                 connection = (HttpConnection)Connector.open(target, Connector.READ, true);
                 connection.setRequestMethod(HttpConnection.GET);
-                connection.setRequestProperty("User-Agent", "OpenMusicPlayer5730/0.6");
+                connection.setRequestProperty("User-Agent", "OpenMusicPlayer5730/0.7");
+                connection.setRequestProperty("Accept", "audio/mpeg,audio/*,*/*");
                 int status = connection.getResponseCode();
                 if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
                     String location = connection.getHeaderField("Location");
                     if (location == null || location.length() == 0)
-                        throw new IOException("Jamendo: пустой адрес перенаправления.");
+                        throw new IOException("Jamendo не вернул адрес аудиофайла.");
                     target = resolveRedirect(target, location);
                     continue;
                 }
                 if (status != 200 && status != 206)
-                    throw new IOException("Jamendo HTTP " + status);
+                    throw new IOException("Jamendo HTTP " + status + " при получении потока.");
                 String mime = connection.getHeaderField("Content-Type");
-                if (mime != null && mime.toLowerCase().indexOf("text/html") >= 0)
-                    throw new IOException("Jamendo вернул HTML вместо аудио.");
+                if (mime != null) {
+                    mime = mime.toLowerCase();
+                    if (mime.indexOf("text/html") >= 0 || mime.indexOf("application/json") >= 0)
+                        throw new IOException("Jamendo вернул страницу или JSON вместо MP3 (" + mime + ").");
+                    if (mime.indexOf("audio/") < 0 && mime.indexOf("application/octet-stream") < 0)
+                        throw new IOException("Неожиданный тип аудиопотока: " + mime);
+                }
                 return Manager.createPlayer(target);
             } finally {
                 try { if (connection != null) connection.close(); } catch (Exception ignored) { }
             }
         }
-        throw new IOException("Слишком много перенаправлений Jamendo.");
+        throw new IOException("Jamendo: превышено число перенаправлений.");
     }
 
     private void showNowPlaying() {
@@ -1196,12 +1198,22 @@ box.addCommand(SAVE); box.addCommand(BACK);
         loader.start();
     }
 
+    private String jamendoStreamEndpoint(int index) {
+        if (index < 0 || index >= jamendoTrackIds.size() || jamendoClientId.length() == 0) return "";
+        String trackId = (String)jamendoTrackIds.elementAt(index);
+        if (trackId == null || trackId.length() == 0) return "";
+        return "https://api.jamendo.com/v3.0/tracks/file/?client_id=" + encode(jamendoClientId) +
+            "&id=" + encode(trackId) + "&action=stream&audioformat=mp31";
+    }
+
     private void playJamendoTrack(int index) {
         if (index < 0 || index >= jamendoUrls.size()) return;
         queue = new Vector();
         queueTitles = new Vector();
         for (int i = 0; i < jamendoUrls.size(); i++) {
-            queue.addElement(jamendoUrls.elementAt(i));
+            String streamUrl = jamendoStreamEndpoint(i);
+            if (streamUrl.length() == 0) streamUrl = (String)jamendoUrls.elementAt(i);
+            queue.addElement(streamUrl);
             queueTitles.addElement(jamendoDisplayTitle(i));
         }
         queueIndex = index;
