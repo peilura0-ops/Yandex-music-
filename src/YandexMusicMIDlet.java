@@ -46,9 +46,6 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private List downloadRootsList;
     private Vector downloadRoots = new Vector();
     private int pendingDownloadIndex = -1;
-    private List downloadRootsList;
-    private Vector downloadRoots = new Vector();
-    private int pendingDownloadIndex = -1;
     private boolean paused = false;
     private boolean repeat = false;
     private boolean shuffle = false;
