@@ -303,10 +303,24 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         try {
             FileConnection fc = (FileConnection)Connector.open(uri, Connector.READ);
-            boolean dir = fc.isDirectory();
+            boolean dir = fc.isDirectory() || uri.endsWith("/");
             String fileName = fc.getName();
             boolean audioFile = isAudio(uri) || isAudio(fileName);
             fc.close();
+
+            // JSR-75 providers differ: some require a trailing slash when
+            // opening a directory returned by FileConnection.list().
+            if (!dir && !uri.endsWith("/")) {
+                FileConnection directoryProbe = null;
+                try {
+                    directoryProbe = (FileConnection)Connector.open(uri + "/", Connector.READ);
+                    dir = directoryProbe.exists() && directoryProbe.isDirectory();
+                } catch (Exception ignored) {
+                } finally {
+                    try { if (directoryProbe != null) directoryProbe.close(); } catch (Exception ignored) { }
+                }
+            }
+
             if (dir) {
                 currentFolder = uri;
                 if (!currentFolder.endsWith("/")) currentFolder += "/";
