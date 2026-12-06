@@ -121,13 +121,14 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private class HomeCanvas extends Canvas {
         private int selected = 0;
         private final String[] labels = {
-            "Поиск", "Треки онлайн", "Моя музыка", "Избранное",
+            "Поиск", "Онлайн-каталог", "Моя музыка", "Избранное",
             "Плейлисты", "Папки телефона", "Плеер", "Настройки"
         };
         private final String[] hints = {
-            "Найти трек", "Jamendo • каталог", "На устройстве", "Любимые треки",
-            "Мои подборки", "Локальные файлы", "Сейчас играет", "Параметры"
+            "Найти композицию", "Jamendo • слушать", "Файлы на телефоне", "Сохранённые треки",
+            "Ваши подборки", "Локальная музыка", "Управление звуком", "Внешний вид и память"
         };
+        private final String[] symbols = { "⌕", "♫", "▤", "♥", "≡", "▣", "▶", "⚙" };
 
         HomeCanvas() {
             setFullScreenMode(true);
@@ -137,70 +138,66 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
 
         protected void paint(Graphics g) {
-            int w = getWidth();
-            int h = getHeight();
-            g.setColor(15, 16, 20);
-            g.fillRect(0, 0, w, h);
+            int w = getWidth(), h = getHeight();
+            g.setColor(12, 14, 19); g.fillRect(0, 0, w, h);
+            g.setColor(255, 91, 48); g.fillRect(0, 0, w, 3);
 
-            g.setColor(255, 75, 35);
-            g.fillRoundRect(12, 12, 28, 28, 10, 10);
-            g.setColor(255, 255, 255);
-            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
-            g.drawString("OM", 17, 18, Graphics.LEFT | Graphics.TOP);
-            g.drawString("OPEN MUSIC", 48, 12, Graphics.LEFT | Graphics.TOP);
-            g.setColor(170, 174, 184);
-            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
-            g.drawString("музыка без границ", 48, 30, Graphics.LEFT | Graphics.TOP);
-
-            g.setColor(35, 37, 45);
-            g.fillRoundRect(12, 52, w - 24, 66, 12, 12);
-            g.setColor(255, 91, 48);
-            g.fillRoundRect(20, 61, 43, 43, 8, 8);
-            g.setColor(255, 255, 255);
+            g.setColor(255, 91, 48); g.fillRoundRect(12, 12, 34, 34, 10, 10);
+            g.setColor(255,255,255);
             g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE));
-            g.drawString("♫", 32, 69, Graphics.LEFT | Graphics.TOP);
-            g.setColor(255, 133, 87);
-            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
-            g.drawString("СЕЙЧАС ИГРАЕТ", 72, 60, Graphics.LEFT | Graphics.TOP);
-            g.setColor(255, 255, 255);
+            g.drawString("♫", 21, 17, Graphics.LEFT | Graphics.TOP);
             g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
-            g.drawString(shortText(currentTitle, 22), 72, 76, Graphics.LEFT | Graphics.TOP);
-            g.setColor(185, 188, 198);
+            g.drawString("OPEN MUSIC", 55, 12, Graphics.LEFT | Graphics.TOP);
+            g.setColor(159, 166, 180);
             g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
-            g.drawString(player == null ? "Выберите музыку" : (paused ? "Пауза" : "Воспроизведение"), 72, 96, Graphics.LEFT | Graphics.TOP);
+            g.drawString("5730 EDITION  •  YOUR MUSIC", 55, 30, Graphics.LEFT | Graphics.TOP);
 
-            g.setColor(185, 188, 198);
-            g.drawString("ВАША МУЗЫКА", 14, 127, Graphics.LEFT | Graphics.TOP);
-            int gap = 8;
-            int tileW = (w - 24 - gap) / 2;
-            int tileH = 38;
-            int startY = 146;
-            for (int i = 0; i < labels.length; i++) {
-                int col = i % 2;
-                int row = i / 2;
-                int x = 12 + col * (tileW + gap);
-                int y = startY + row * (tileH + 7);
-                if (i == selected) {
-                    g.setColor(105, 43, 31);
-                    g.fillRoundRect(x, y, tileW, tileH, 9, 9);
-                    g.setColor(255, 100, 57);
-                    g.drawRoundRect(x, y, tileW, tileH, 9, 9);
+            int cardY = 55;
+            g.setColor(30, 33, 42); g.fillRoundRect(12, cardY, w - 24, 67, 12, 12);
+            g.setColor(255, 91, 48); g.fillRoundRect(20, cardY + 10, 45, 45, 9, 9);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE));
+            g.drawString("♫", 33, cardY + 17, Graphics.LEFT | Graphics.TOP);
+            g.setColor(255, 132, 91);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
+            g.drawString("СЕЙЧАС ИГРАЕТ", 75, cardY + 8, Graphics.LEFT | Graphics.TOP);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+            g.drawString(shortText(currentTitle, 21), 75, cardY + 25, Graphics.LEFT | Graphics.TOP);
+            g.setColor(178,184,196);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            g.drawString(player == null ? "Выберите трек для старта" : (paused ? "На паузе" : "Играет сейчас"), 75, cardY + 45, Graphics.LEFT | Graphics.TOP);
+            g.setColor(255, 91, 48);
+            g.fillRoundRect(20, cardY + 61, (w - 40) * (player == null ? 0 : 1), 2, 2, 2);
+
+            g.setColor(161,168,181);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
+            g.drawString("БИБЛИОТЕКА", 14, 131, Graphics.LEFT | Graphics.TOP);
+            int gap = 7, tileW = (w - 24 - gap) / 2, tileH = 38, startY = 148;
+            for (int n = 0; n < labels.length; n++) {
+                int col = n % 2, row = n / 2;
+                int x = 12 + col * (tileW + gap), y = startY + row * (tileH + 6);
+                if (n == selected) {
+                    g.setColor(76, 39, 34); g.fillRoundRect(x, y, tileW, tileH, 8, 8);
+                    g.setColor(255, 99, 60); g.drawRoundRect(x, y, tileW, tileH, 8, 8);
                 } else {
-                    g.setColor(34, 36, 44);
-                    g.fillRoundRect(x, y, tileW, tileH, 9, 9);
+                    g.setColor(29, 32, 40); g.fillRoundRect(x, y, tileW, tileH, 8, 8);
                 }
-                g.setColor(255, 255, 255);
+                g.setColor(255, 119, 82);
+                g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+                g.drawString(symbols[n], x + 7, y + 8, Graphics.LEFT | Graphics.TOP);
+                g.setColor(255,255,255);
                 g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
-                g.drawString(labels[i], x + 7, y + 5, Graphics.LEFT | Graphics.TOP);
-                g.setColor(183, 186, 195);
+                g.drawString(shortText(labels[n], 17), x + 27, y + 5, Graphics.LEFT | Graphics.TOP);
+                g.setColor(170,176,188);
                 g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
-                g.drawString(hints[i], x + 7, y + 21, Graphics.LEFT | Graphics.TOP);
+                g.drawString(shortText(hints[n], 19), x + 27, y + 21, Graphics.LEFT | Graphics.TOP);
             }
 
-            g.setColor(112, 115, 125);
-            g.drawLine(12, h - 23, w - 12, h - 23);
-            g.setColor(205, 207, 214);
-            g.drawString("← ↑ ↓ → выбор   OK открыть", 12, h - 18, Graphics.LEFT | Graphics.TOP);
+            g.setColor(45,48,58); g.drawLine(12, h - 24, w - 12, h - 24);
+            g.setColor(195,199,208);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            g.drawString("← ↑ ↓ → навигация     OK выбрать", 12, h - 19, Graphics.LEFT | Graphics.TOP);
         }
 
         protected void keyPressed(int keyCode) {
@@ -209,15 +206,12 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else if (action == RIGHT && selected % 2 == 0) selected++;
             else if (action == UP && selected >= 2) selected -= 2;
             else if (action == DOWN && selected <= 5) selected += 2;
-            else if (action == FIRE) {
-                openHomeSelection(selected);
-                return;
-            }
+            else if (action == FIRE) { openHomeSelection(selected); return; }
             repaint();
         }
     }
 
-    private void showLibrary() {
+        private void showLibrary() {
         trackList = makeTrackList("Моя музыка", library);
         trackList.addCommand(PLAY);
         trackList.addCommand(ADD_TO_LIST);
