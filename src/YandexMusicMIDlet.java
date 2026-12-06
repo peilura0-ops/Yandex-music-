@@ -116,14 +116,6 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (screen != null && !(screen instanceof Alert) && screen != playerCanvas) {
             screen.addCommand(OPEN_PLAYER);
         }
-        setScreen(screen);
-    }
-
-    /** Every interactive screen gets the same soft-key shortcut. */
-    private void setScreen(Displayable screen) {
-        if (screen != null && !(screen instanceof Alert) && screen != playerCanvas) {
-            screen.addCommand(OPEN_PLAYER);
-        }
         display.setCurrent(screen);
     }
 
@@ -582,9 +574,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                         localFile = (FileConnection)Connector.open(url, Connector.READ);
                         localStream = localFile.openInputStream();
                         created = Manager.createPlayer(localStream, contentType(url));
+                    } else if (url.indexOf("jamendo.com") >= 0) {
+                        // Fast path: let MMAPI stream the original URL. Only if the
+                        // device rejects its redirect, resolve the CDN URL as fallback.
+                        try {
+                            created = Manager.createPlayer(url);
+                        } catch (Exception directError) {
+                            created = createJamendoStreamPlayer(url);
+                        }
                     } else {
-                        // MMAPI's URL locator streams progressively. Avoid a separate
-                        // HTTP preflight GET which would download/open the same track twice.
                         created = Manager.createPlayer(url);
                     }
                     created.addPlayerListener(YandexMusicMIDlet.this);
@@ -638,9 +636,34 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         worker.start();
     }
 
-    /** MMAPI URL locator avoids buffering the entire online track in Java heap. */
+    /** Resolve Jamendo CDN redirects only as a fallback; never buffer a whole track. */
     private Player createJamendoStreamPlayer(String url) throws Exception {
-        return Manager.createPlayer(url);
+        String target = url;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            HttpConnection connection = null;
+            try {
+                connection = (HttpConnection)Connector.open(target, Connector.READ, true);
+                connection.setRequestMethod(HttpConnection.GET);
+                connection.setRequestProperty("User-Agent", "OpenMusicPlayer5730/0.6");
+                int status = connection.getResponseCode();
+                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                    String location = connection.getHeaderField("Location");
+                    if (location == null || location.length() == 0)
+                        throw new IOException("Jamendo: пустой адрес перенаправления.");
+                    target = resolveRedirect(target, location);
+                    continue;
+                }
+                if (status != 200 && status != 206)
+                    throw new IOException("Jamendo HTTP " + status);
+                String mime = connection.getHeaderField("Content-Type");
+                if (mime != null && mime.toLowerCase().indexOf("text/html") >= 0)
+                    throw new IOException("Jamendo вернул HTML вместо аудио.");
+                return Manager.createPlayer(target);
+            } finally {
+                try { if (connection != null) connection.close(); } catch (Exception ignored) { }
+            }
+        }
+        throw new IOException("Слишком много перенаправлений Jamendo.");
     }
 
     private void showNowPlaying() {
