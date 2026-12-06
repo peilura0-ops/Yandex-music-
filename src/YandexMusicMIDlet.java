@@ -421,8 +421,21 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             Enumeration names = directory.list();
             while (names.hasMoreElements() && counts[2] < 10000) {
                 String name = (String)names.nextElement();
-                children.addElement(uri + name);
+                String child = uri + name;
                 counts[2]++;
+
+                // JSR-75 marks directory entries with a trailing slash.
+                // Use that marker instead of opening every file just to ask
+                // isDirectory(); this avoids repeated security checks for files.
+                if (name.endsWith("/")) {
+                    children.addElement(child);
+                } else if (isAudio(name)) {
+                    counts[0]++;
+                    if (!library.contains(child)) {
+                        library.addElement(child);
+                        counts[1]++;
+                    }
+                }
             }
         } catch (Exception ignored) {
             // Some system and protected folders cannot be read; continue elsewhere.
@@ -432,25 +445,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
         for (int i = 0; i < children.size() && counts[2] < 10000; i++) {
             String child = (String)children.elementAt(i);
-            FileConnection entry = null;
-            boolean isDirectory = false;
-            try {
-                entry = (FileConnection)Connector.open(child, Connector.READ);
-                isDirectory = entry.isDirectory();
-            } catch (Exception ignored) {
-            } finally {
-                try { if (entry != null) entry.close(); } catch (Exception ignored) { }
-            }
-
-            if (isDirectory) {
-                scanMusicDirectory(child, depth + 1, counts);
-            } else if (isAudio(child)) {
-                counts[0]++;
-                if (!library.contains(child)) {
-                    library.addElement(child);
-                    counts[1]++;
-                }
-            }
+            scanMusicDirectory(child, depth + 1, counts);
         }
     }
 
