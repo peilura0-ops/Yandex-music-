@@ -1,18 +1,32 @@
-# Yandex Music для Nokia 5730
+# Yandex Music 5730 — Java ME 0.3.0
 
-Отдельный Java ME-проект для Nokia 5730 XpressMusic (S60 3rd Edition FP2, 240×320).
+A Java ME music player shell for Nokia 5730 XpressMusic (S60 3rd Edition FP2, 240×320).
 
-## Версия 0.2.0
+## Implemented in source
 
-- Нативное оформление Java ME: списки, формы, системные команды и диалоги.
-- Главный экран: плеер, поиск, моя музыка, поток по ссылке, настройки.
-- Поиск открывает страницу Яндекс Музыки в браузере телефона.
-- Встроенный аудиоплеер использует MMAPI (JSR-135) для прямых HTTP/HTTPS аудиоссылок.
-- Управление: воспроизведение, пауза/возобновление, остановка.
-- Избранное хранит ссылки в RMS памяти телефона; есть очистка.
+- Classic Java ME lists, forms, commands and dialogs.
+- Persistent local library and favourites (RMS).
+- File browser using optional JSR-75 FileConnection.
+- Playback of local audio files through MMAPI (JSR-135).
+- Direct HTTP/HTTPS audio stream playback.
+- Queue, next/previous, repeat and shuffle.
+- Player screen with volume and seek controls.
+- Named playlist creation and storing the currently playing track.
+- Yandex Music search handoff to the phone browser.
 
-## Ограничения
+## Yandex Music integration status
 
-Это не официальный клиент Яндекс Музыки. Подтверждённого публичного API для стороннего воспроизведения полного каталога здесь нет. Приложение не извлекает защищённые потоки и не обходит авторизацию, DRM или ограничения подписки. Поиск передаётся браузеру, а встроенный плеер работает с прямыми аудиоссылками, которые пользователь вправе использовать.
+This is not an official Yandex Music client and does not yet browse or play the Yandex catalogue inside the application. Yandex does not provide a confirmed public third-party music-catalog API for this use. Community-maintained documentation describes undocumented endpoints; relying on those would be fragile and may not be authorized. This project therefore does not scrape the service, collect account passwords, or bypass authentication, subscription checks, or DRM. The search item opens Yandex Music in the browser.
 
-Поддержка HTTPS, кодеков и потоков зависит от прошивки и MMAPI Nokia 5730. Исходники ещё не скомпилированы и не проверены на телефоне.
+## Device requirements and limitations
+
+- MIDP 2.0 / CLDC 1.1
+- MMAPI / JSR-135 for playback
+- Optional JSR-75 FileConnection for browsing local files
+- File access may require a trusted signature and user permission.
+- Supported audio codecs and seek support depend on the phone firmware.
+- Some files or HTTPS streams may not be playable on the device.
+
+## Build status
+
+Source files are provided, but no installable JAR has been compiled or verified on a Nokia 5730 yet. The build environment must include the Java ME SDK APIs for MIDP 2.0, CLDC 1.1, MMAPI and JSR-75. Update JAR size and URL in the JAD after building.
