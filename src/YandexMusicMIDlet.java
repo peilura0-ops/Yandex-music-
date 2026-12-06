@@ -304,12 +304,14 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         try {
             FileConnection fc = (FileConnection)Connector.open(uri, Connector.READ);
             boolean dir = fc.isDirectory();
+            String fileName = fc.getName();
+            boolean audioFile = isAudio(uri) || isAudio(fileName);
             fc.close();
             if (dir) {
                 currentFolder = uri;
                 if (!currentFolder.endsWith("/")) currentFolder += "/";
                 showFolderBrowser();
-            } else if (isAudio(uri)) {
+            } else if (audioFile) {
                 addLibrary(uri);
                 alert("Моя музыка", "Добавлено: " + titleFromUri(uri));
             } else {
@@ -1173,11 +1175,20 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     private boolean isAudio(String uri) {
+        if (uri == null) return false;
         String s = uri.toLowerCase();
+        int query = s.indexOf('?');
+        if (query >= 0) s = s.substring(0, query);
+        int fragment = s.indexOf('#');
+        if (fragment >= 0) s = s.substring(0, fragment);
+        while (s.endsWith("/") || s.endsWith(" ")) {
+            s = s.substring(0, s.length() - 1);
+        }
         return s.endsWith(".mp3") || s.endsWith(".wav") || s.endsWith(".mid") ||
                s.endsWith(".midi") || s.endsWith(".amr") || s.endsWith(".aac") ||
                s.endsWith(".m4a") || s.endsWith(".3gp") || s.endsWith(".mp4") ||
-               s.endsWith(".wma");
+               s.endsWith(".wma") || s.endsWith(".ogg") || s.endsWith(".oga") ||
+               s.endsWith(".flac") || s.endsWith(".opus");
     }
 
     private String contentType(String uri) {
@@ -1188,6 +1199,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (s.endsWith(".amr")) return "audio/amr";
         if (s.endsWith(".aac")) return "audio/aac";
         if (s.endsWith(".m4a")) return "audio/mp4";
+        if (s.endsWith(".ogg") || s.endsWith(".oga")) return "audio/ogg";
+        if (s.endsWith(".flac")) return "audio/flac";
+        if (s.endsWith(".opus")) return "audio/opus";
         if (s.endsWith(".3gp") || s.endsWith(".mp4")) return "video/3gpp";
         return "audio/x-ms-wma";
     }
