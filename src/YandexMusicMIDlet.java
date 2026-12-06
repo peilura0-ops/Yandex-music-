@@ -37,6 +37,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private Player player;
     private InputStream activeStream;
     private FileConnection activeFile;
+    private HttpConnection activeHttp;
     private VolumeControl volume;
     private boolean volumeUnavailable = false;
     private boolean paused = false;
@@ -427,6 +428,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 activeFile = (FileConnection)Connector.open(currentUrl, Connector.READ);
                 activeStream = activeFile.openInputStream();
                 player = Manager.createPlayer(activeStream, contentType(currentUrl));
+            } else if (currentUrl.indexOf("storage.jamendo.com") >= 0) {
+                player = createJamendoStreamPlayer(currentUrl);
             } else {
                 player = Manager.createPlayer(currentUrl);
             }
@@ -444,6 +447,57 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             stopPlayer();
             alert("Не удалось воспроизвести", e.toString() + "\nФормат может не поддерживаться телефоном.");
         }
+    }
+
+    /**
+     * Resolve Jamendo HTTPS/CDN redirects through JSR-118, then pass an
+     * explicitly typed MP3 stream to MMAPI.
+     */
+    private Player createJamendoStreamPlayer(String url) throws Exception {
+        String target = url;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            HttpConnection connection = (HttpConnection)Connector.open(target, Connector.READ, true);
+            connection.setRequestMethod(HttpConnection.GET);
+            connection.setRequestProperty("User-Agent", "OpenMusicPlayer5730/0.5");
+            connection.setRequestProperty("Accept", "audio/mpeg,audio/*,*/*");
+            int status = connection.getResponseCode();
+
+            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                String location = connection.getHeaderField("Location");
+                connection.close();
+                if (location == null || location.length() == 0) {
+                    throw new IOException("Jamendo: перенаправление без адреса.");
+                }
+                if (location.startsWith("//")) {
+                    int schemeEnd = target.indexOf(':');
+                    target = (schemeEnd > 0 ? target.substring(0, schemeEnd) : "https") + ":" + location;
+                } else if (location.startsWith("/")) {
+                    int schemeEnd = target.indexOf("://");
+                    int hostEnd = target.indexOf('/', schemeEnd + 3);
+                    String origin = hostEnd < 0 ? target : target.substring(0, hostEnd);
+                    target = origin + location;
+                } else {
+                    target = location;
+                }
+                continue;
+            }
+
+            if (status != 200 && status != 206) {
+                connection.close();
+                throw new IOException("Jamendo HTTP " + status);
+            }
+
+            String mime = connection.getHeaderField("Content-Type");
+            if (mime != null && mime.toLowerCase().indexOf("text/html") >= 0) {
+                connection.close();
+                throw new IOException("Jamendo вернул веб-страницу вместо MP3.");
+            }
+
+            activeHttp = connection;
+            activeStream = connection.openInputStream();
+            return Manager.createPlayer(activeStream, "audio/mpeg");
+        }
+        throw new IOException("Слишком много перенаправлений Jamendo.");
     }
 
     private void showNowPlaying() {
@@ -550,7 +604,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         try { if (activeStream != null) activeStream.close(); } catch (Exception e) { }
         try { if (activeFile != null) activeFile.close(); } catch (Exception e) { }
-        activeStream = null; activeFile = null; volume = null; volumeUnavailable = false;
+        try { if (activeHttp != null) activeHttp.close(); } catch (Exception e) { }
+        activeStream = null; activeFile = null; activeHttp = null; volume = null; volumeUnavailable = false;
         paused = false;
     }
 
