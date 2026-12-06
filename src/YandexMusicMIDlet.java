@@ -119,6 +119,14 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (screen != null && !(screen instanceof Alert) && screen != playerCanvas) {
             screen.addCommand(OPEN_PLAYER);
         }
+        setScreen(screen);
+    }
+
+    /** Every interactive screen gets the same soft-key shortcut. */
+    private void setScreen(Displayable screen) {
+        if (screen != null && !(screen instanceof Alert) && screen != playerCanvas) {
+            screen.addCommand(OPEN_PLAYER);
+        }
         display.setCurrent(screen);
     }
 
@@ -1351,193 +1359,6 @@ box.addCommand(SAVE); box.addCommand(BACK);
 
     private String safeDownloadName(String title) {
         if (title == null) title = "Jamendo_track";
-        StringBuffer out = new StringBuffer();
-        for (int i = 0; i < title.length(); i++) {
-            char c = title.charAt(i);
-            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                (c >= '0' && c <= '9') || c == '-' || c == '_' || c == ' ')
-                out.append(c);
-            else if (c > 127) out.append('_');
-        }
-        String result = out.toString().trim();
-        if (result.length() == 0) result = "Jamendo_track";
-        if (result.length() > 48) result = result.substring(0, 48);
-        return result;
-    }
-
-    /** Offer downloads only when Jamendo explicitly allows them for this track. */
-    private void downloadJamendoTrack(int index) {
-        if (downloadBusy) {
-            alert("Загрузка", "Другая композиция уже скачивается.");
-            return;
-        }
-        if (index < 0 || index >= jamendoDownloadUrls.size()) return;
-        String url = (String)jamendoDownloadUrls.elementAt(index);
-        boolean allowed = ((Boolean)jamendoDownloadAllowed.elementAt(index)).booleanValue();
-        if (!allowed || url == null || url.length() == 0) {
-            alert("Загрузка недоступна", "Автор не разрешил скачивание этой композиции.");
-            return;
-        }
-
-        pendingDownloadIndex = index;
-        downloadRoots = new Vector();
-        downloadRootsList = new List("Куда сохранить?", List.IMPLICIT);
-        try {
-            Enumeration roots = FileSystemRegistry.listRoots();
-            while (roots.hasMoreElements()) {
-                String root = (String)roots.nextElement();
-                downloadRoots.addElement(rootUri(root));
-                downloadRootsList.append(root, null);
-            }
-        } catch (Exception e) {
-            alert("Память телефона", "Не удалось получить список накопителей: " + e.toString());
-            return;
-        }
-        if (downloadRoots.size() == 0) {
-            alert("Память телефона", "Не найдено доступных накопителей.");
-            return;
-        }
-
-        downloadRootsList.addCommand(BACK);
-        downloadRootsList.setCommandListener(new CommandListener() {
-            public void commandAction(Command c, Displayable d) {
-                if (c == OPEN_PLAYER) { showNowPlaying(); return; }
-                if (c == BACK) { showJamendoResults(); return; }
-                if (c == List.SELECT_COMMAND) {
-                    int n = downloadRootsList.getSelectedIndex();
-                    if (n >= 0 && n < downloadRoots.size()) {
-                        String root = (String)downloadRoots.elementAt(n);
-                        beginJamendoDownload(pendingDownloadIndex, root);
-                    }
-                }
-            }
-        });
-        setScreen(downloadRootsList);
-    }
-
-    private void beginJamendoDownload(final int index, final String root) {
-        if (index < 0 || index >= jamendoDownloadUrls.size()) return;
-        final String url = (String)jamendoDownloadUrls.elementAt(index);
-        final String title = jamendoDisplayTitle(index);
-        final String fileName = safeDownloadName(title) + ".mp3";
-        downloadBusy = true;
-        Alert wait = new Alert("Скачивание", "Сохраняем: " + shortText(title, 24), null, AlertType.INFO);
-        wait.setTimeout(Alert.FOREVER);
-        setScreen(wait);
-
-        Thread worker = new Thread(new Runnable() {
-            public void run() {
-                FileConnection folder = null;
-                FileConnection file = null;
-                InputStream input = null;
-                OutputStream output = null;
-                HttpConnection http = null;
-                String savedUri = null;
-                try {
-                    String musicUri = root + "Music/";
-                    folder = (FileConnection)Connector.open(musicUri, Connector.READ_WRITE);
-                    if (!folder.exists()) folder.mkdir();
-                    folder.close();
-                    folder = null;
-
-                    String appFolderUri = musicUri + "OpenMusic/";
-                    folder = (FileConnection)Connector.open(appFolderUri, Connector.READ_WRITE);
-                    if (!folder.exists()) folder.mkdir();
-                    folder.close();
-                    folder = null;
-
-                    String target = url;
-                    for (int attempt = 0; attempt < 6; attempt++) {
-                        http = (HttpConnection)Connector.open(target, Connector.READ, true);
-                        http.setRequestMethod(HttpConnection.GET);
-                        http.setRequestProperty("User-Agent", "OpenMusicPlayer5730/0.6");
-                        http.setRequestProperty("Accept", "audio/mpeg,audio/*,*/*");
-                        int status = http.getResponseCode();
-                        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                            String location = http.getHeaderField("Location");
-                            http.close();
-                            http = null;
-                            if (location == null || location.length() == 0)
-                                throw new IOException("Сервер перенаправил загрузку без адреса.");
-                            target = resolveRedirect(target, location);
-                            continue;
-                        }
-                        if (status != 200 && status != 206)
-                            throw new IOException("HTTP " + status + " при загрузке.");
-                        String mime = http.getHeaderField("Content-Type");
-                        if (mime != null && mime.toLowerCase().indexOf("text/html") >= 0)
-                            throw new IOException("Сервер вернул HTML вместо аудиофайла.");
-                        input = http.openInputStream();
-                        break;
-                    }
-                    if (input == null) throw new IOException("Слишком много перенаправлений.");
-
-                    String destination = appFolderUri + encodeFilePath(fileName);
-                    file = (FileConnection)Connector.open(destination, Connector.READ_WRITE);
-                    if (file.exists()) {
-                        file.close();
-                        file = null;
-                        destination = appFolderUri + System.currentTimeMillis() + "_" + encodeFilePath(fileName);
-                        file = (FileConnection)Connector.open(destination, Connector.READ_WRITE);
-                    }
-                    file.create();
-                    output = file.openOutputStream();
-                    byte[] buffer = new byte[2048];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    output.flush();
-                    savedUri = destination;
-                } catch (final Exception error) {
-                    final String message = error.toString();
-                    display.callSerially(new Runnable() {
-                        public void run() {
-                            downloadBusy = false;
-                            alert("Ошибка скачивания", message + "\nПроверьте доступ к записи на накопитель.");
-                            showJamendoResults();
-                        }
-                    });
-                    return;
-                } finally {
-                    try { if (output != null) output.close(); } catch (Exception ignored) { }
-                    try { if (input != null) input.close(); } catch (Exception ignored) { }
-                    try { if (http != null) http.close(); } catch (Exception ignored) { }
-                    try { if (file != null) file.close(); } catch (Exception ignored) { }
-                    try { if (folder != null) folder.close(); } catch (Exception ignored) { }
-                }
-
-                final String completedUri = savedUri;
-                display.callSerially(new Runnable() {
-                    public void run() {
-                        downloadBusy = false;
-                        if (completedUri != null && !library.contains(completedUri)) {
-                            library.addElement(completedUri);
-                            saveVector(LIBRARY_STORE, library);
-                        }
-                        alert("Скачивание завершено", "Трек сохранён в Music/OpenMusic и добавлен в «Мою музыку».");
-                        showJamendoResults();
-                    }
-                });
-            }
-        });
-        worker.start();
-    }
-
-    private String resolveRedirect(String base, String location) {
-        if (location.startsWith("http://") || location.startsWith("https://")) return location;
-        if (location.startsWith("//")) {
-            int p = base.indexOf(':');
-            return (p > 0 ? base.substring(0, p) : "https") + ":" + location;
-        }
-        int scheme = base.indexOf("://");
-        int hostEnd = base.indexOf('/', scheme + 3);
-        String origin = hostEnd < 0 ? base : base.substring(0, hostEnd);
-        if (location.startsWith("/")) return origin + location;
-        int last = base.lastIndexOf('/');
-        return (last > scheme + 2 ? base.substring(0, last + 1) : base + "/") + location;
-    }
-
-    private String safeDownloadName(String title) {
-        if (title == null) title = "Jamendo track";
         StringBuffer out = new StringBuffer();
         for (int i = 0; i < title.length(); i++) {
             char c = title.charAt(i);
