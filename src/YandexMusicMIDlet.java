@@ -26,7 +26,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private List jamendoList;
     private JamendoCanvas jamendoCanvas;
     private List catalogMenu;
-    private Form nowForm;
+    private Form nowForm;\n    private PlayerCanvas playerCanvas;
     private TextField urlField;
     private Gauge volumeGauge;
     private Gauge seekGauge;
@@ -364,23 +364,89 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     private void showNowPlaying() {
-        nowForm = new Form("Сейчас играет");
-        nowForm.append("♫  " + currentTitle);
-        nowForm.append("Состояние: " + (paused ? "пауза" : (player == null ? "остановлено" : "воспроизведение")));
-        nowForm.append("Длительность: " + timeText(duration));
-        volumeGauge = new Gauge("Громкость", true, 100, volume == null ? 75 : volume.getLevel());
-        nowForm.append(volumeGauge);
-        seekGauge = new Gauge("Позиция", true, 100, 0);
-        nowForm.append(seekGauge);
-        nowForm.addCommand(PLAY);
-        nowForm.addCommand(PAUSE);
-        nowForm.addCommand(PREV);
-        nowForm.addCommand(NEXT);
-        nowForm.addCommand(STOP);
-        nowForm.addCommand(FAVORITE);
-        nowForm.addCommand(BACK);
-        nowForm.setCommandListener(this);
-        display.setCurrent(nowForm);
+        if (playerCanvas == null) playerCanvas = new PlayerCanvas();
+        display.setCurrent(playerCanvas);
+        playerCanvas.repaint();
+    }
+
+    private void seekBy(long delta) {
+        if (player == null) { alert("Перемотка", "Сначала запустите трек."); return; }
+        try {
+            long current = player.getMediaTime();
+            long target = current + delta * 1000000L;
+            if (target < 0) target = 0;
+            if (duration > 0 && target > duration) target = duration;
+            long actual = player.setMediaTime(target);
+            if (actual < 0) throw new Exception("Перемотка не поддерживается этим потоком");
+        } catch (Exception e) {
+            alert("Перемотка недоступна", "Этот аудиопоток или плеер телефона не поддерживает перемотку.");
+        }
+        if (playerCanvas != null) playerCanvas.repaint();
+    }
+
+    private void changeVolume(int delta) {
+        if (volume == null) { alert("Громкость", "Регулировка недоступна для этого плеера."); return; }
+        int level = volume.getLevel() + delta;
+        if (level < 0) level = 0;
+        if (level > 100) level = 100;
+        volume.setLevel(level);
+        if (playerCanvas != null) playerCanvas.repaint();
+    }
+
+    private class PlayerCanvas extends Canvas {
+        PlayerCanvas() {
+            setFullScreenMode(true);
+            addCommand(PREV); addCommand(NEXT); addCommand(PLAY);
+            addCommand(STOP); addCommand(FAVORITE); addCommand(BACK);
+            setCommandListener(YandexMusicMIDlet.this);
+        }
+        protected void paint(Graphics g) {
+            int w = getWidth(), h = getHeight();
+            g.setColor(15,16,21); g.fillRect(0,0,w,h);
+            g.setColor(255,91,48); g.fillRect(0,0,w,4);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_BOLD,Font.SIZE_LARGE));
+            g.drawString("СЕЙЧАС ИГРАЕТ",12,18,Graphics.LEFT|Graphics.TOP);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_BOLD,Font.SIZE_MEDIUM));
+            g.drawString(shortText(currentTitle,25),12,66,Graphics.LEFT|Graphics.TOP);
+            g.setColor(170,176,188);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_PLAIN,Font.SIZE_SMALL));
+            g.drawString(player == null ? "Остановлено" : (paused ? "Пауза" : "Воспроизведение"),12,92,Graphics.LEFT|Graphics.TOP);
+            long pos = 0;
+            if (player != null) try { pos = player.getMediaTime(); } catch(Exception ignored) {}
+            g.setColor(54,57,67); g.fillRoundRect(12,132,w-24,7,5,5);
+            if (duration > 0) {
+                int pw = (int)(((long)(w-24) * pos) / duration);
+                if (pw < 0) pw = 0; if (pw > w-24) pw = w-24;
+                g.setColor(255,91,48); g.fillRoundRect(12,132,pw,7,5,5);
+            }
+            g.setColor(210,213,220);
+            g.drawString(timeText(pos)+" / "+timeText(duration),12,145,Graphics.LEFT|Graphics.TOP);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_BOLD,Font.SIZE_MEDIUM));
+            g.drawString("◀     "+(paused ? "▶" : "Ⅱ")+"     ▶",w/2,190,Graphics.HCENTER|Graphics.TOP);
+            g.setColor(175,181,192);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_PLAIN,Font.SIZE_SMALL));
+            g.drawString("← / →  предыдущий / следующий",12,225,Graphics.LEFT|Graphics.TOP);
+            g.drawString("4 / 6  перемотка на 10 сек",12,241,Graphics.LEFT|Graphics.TOP);
+            g.drawString("↑ / ↓  громкость     5  стоп",12,257,Graphics.LEFT|Graphics.TOP);
+            g.drawString("OK  пауза / продолжить",12,273,Graphics.LEFT|Graphics.TOP);
+            g.setColor(255,120,88);
+            g.drawString("Громкость: "+(volume == null ? "--" : volume.getLevel()+"%"),12,h-25,Graphics.LEFT|Graphics.TOP);
+        }
+        protected void keyPressed(int keyCode) {
+            int action = getGameAction(keyCode);
+            if (action == LEFT) previousTrack();
+            else if (action == RIGHT) nextTrack();
+            else if (action == UP) changeVolume(5);
+            else if (action == DOWN) changeVolume(-5);
+            else if (action == FIRE) togglePause();
+            else if (keyCode == KEY_NUM4) seekBy(-10);
+            else if (keyCode == KEY_NUM6) seekBy(10);
+            else if (keyCode == KEY_NUM5) { stopPlayer(); repaint(); }
+            repaint();
+        }
     }
 
     private void togglePause() {
@@ -1015,6 +1081,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (d == homeCanvas) {
             if (c == OPEN) openHomeSelection(homeCanvas.selected);
             else if (c.getLabel().equals("Сейчас")) showNowPlaying();
+            return;
+        }
+        if (d == playerCanvas) {
+            if (c == BACK) showHome();
+            else if (c == PLAY || c == PAUSE) togglePause();
+            else if (c == PREV) previousTrack();
+            else if (c == NEXT) nextTrack();
+            else if (c == STOP) { stopPlayer(); showNowPlaying(); }
+            else if (c == FAVORITE) addCurrentToFavorites();
             return;
         }
         if (d == jamendoCanvas) {
