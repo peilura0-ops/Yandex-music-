@@ -114,9 +114,17 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         saveData();
     }
 
+    /** Every interactive screen gets the same soft-key shortcut. */
+    private void setScreen(Displayable screen) {
+        if (screen != null && !(screen instanceof Alert) && screen != playerCanvas) {
+            screen.addCommand(OPEN_PLAYER);
+        }
+        display.setCurrent(screen);
+    }
+
     private void showHome() {
         if (homeCanvas == null) homeCanvas = new HomeCanvas();
-        display.setCurrent(homeCanvas);
+        setScreen(homeCanvas);
         homeCanvas.repaint();
     }
 
@@ -152,7 +160,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         HomeCanvas() {
             setFullScreenMode(true);
             addCommand(OPEN);
-            addCommand(OPEN_PLAYER);
+
             addCommand(new Command("Сейчас", Command.SCREEN, 2));
             setCommandListener(YandexMusicMIDlet.this);
         }
@@ -234,19 +242,19 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
         private void showLibrary() {
         trackList = makeTrackList("Моя музыка", library);
-        trackList.addCommand(OPEN_PLAYER);
+
         trackList.addCommand(PLAY);
         trackList.addCommand(ADD_TO_LIST);
         trackList.addCommand(REMOVE);
         trackList.addCommand(BACK);
         trackList.setCommandListener(this);
-        display.setCurrent(trackList);
+        setScreen(trackList);
     }
 
     private List makeTrackList(String title, Vector tracks) {
         List l = new List(title + " (" + tracks.size() + ")", List.IMPLICIT);
-        l.addCommand(OPEN_PLAYER);
-        l.addCommand(OPEN_PLAYER);
+
+
         for (int i = 0; i < tracks.size(); i++) l.append(titleFromUri((String)tracks.elementAt(i)), null);
         if (tracks.size() == 0) l.append("Список пуст", null);
         return l;
@@ -254,25 +262,25 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showFavorites() {
         favoritesList = makeTrackList("Избранное", favorites);
-        favoritesList.addCommand(OPEN_PLAYER);
+
         favoritesList.addCommand(PLAY);
         favoritesList.addCommand(REMOVE);
         favoritesList.addCommand(CLEAR);
         favoritesList.addCommand(BACK);
         favoritesList.setCommandListener(this);
-        display.setCurrent(favoritesList);
+        setScreen(favoritesList);
     }
 
     private void showPlaylists() {
         playlistsList = new List("Плейлисты", List.IMPLICIT);
         for (int i = 0; i < playlists.size(); i++) playlistsList.append((String)playlists.elementAt(i), null);
         if (playlists.size() == 0) playlistsList.append("Плейлистов пока нет", null);
-        playlistsList.addCommand(OPEN_PLAYER);
+
         playlistsList.addCommand(NEW_LIST);
         playlistsList.addCommand(ADD_TO_LIST);
         playlistsList.addCommand(BACK);
         playlistsList.setCommandListener(this);
-        display.setCurrent(playlistsList);
+        setScreen(playlistsList);
     }
 
     private void showFolderBrowser() {
@@ -310,13 +318,13 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             try { if (dir != null) dir.close(); } catch (Exception ignored) { }
         }
         folderEntries = entries;
-        folderList.addCommand(OPEN_PLAYER);
+
         folderList.addCommand(ADD);
         folderList.addCommand(SCAN_FOLDER);
         folderList.addCommand(SCAN);
         folderList.addCommand(BACK);
         folderList.setCommandListener(this);
-        display.setCurrent(folderList);
+        setScreen(folderList);
     }
 
     /** Create an RFC-2396-safe JSR-75 URL from a storage root. */
@@ -445,7 +453,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         final String title = allRoots ? "Сканируем всю память..." : "Сканируем выбранную папку...";
         final Alert progress = new Alert("Моя музыка", title, null, AlertType.INFO);
         progress.setTimeout(Alert.FOREVER);
-        display.setCurrent(progress);
+        setScreen(progress);
         Thread scanner = new Thread(new Runnable() {
             public void run() {
                 final int[] counts = new int[] { 0, 0, 0, 0, 0 };
@@ -632,7 +640,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showNowPlaying() {
         if (playerCanvas == null) playerCanvas = new PlayerCanvas();
-        display.setCurrent(playerCanvas);
+        setScreen(playerCanvas);
         playerCanvas.repaint();
     }
 
@@ -663,12 +671,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private class PlayerCanvas extends Canvas {
         PlayerCanvas() {
             setFullScreenMode(true);
-            addCommand(OPEN_PLAYER); addCommand(PREV); addCommand(NEXT); addCommand(PLAY);
+addCommand(PREV); addCommand(NEXT); addCommand(PLAY);
             addCommand(STOP); addCommand(FAVORITE); addCommand(BACK);
             setCommandListener(YandexMusicMIDlet.this);
         }
         protected void paint(Graphics g) {
             int w = getWidth(), h = getHeight();
+            int progressY = h * 43 / 100;
+            int controlsY = h * 60 / 100;
+            int hintsY = h * 75 / 100;
             g.setColor(15,16,21); g.fillRect(0,0,w,h);
             g.setColor(255,91,48); g.fillRect(0,0,w,4);
             g.setColor(255,255,255);
@@ -676,31 +687,31 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             g.drawString("СЕЙЧАС ИГРАЕТ",12,18,Graphics.LEFT|Graphics.TOP);
             g.setColor(255,255,255);
             g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_BOLD,Font.SIZE_MEDIUM));
-            g.drawString(shortText(currentTitle,25),12,66,Graphics.LEFT|Graphics.TOP);
+            g.drawString(shortText(currentTitle,25),12,h * 20 / 100,Graphics.LEFT|Graphics.TOP);
             g.setColor(170,176,188);
             g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_PLAIN,Font.SIZE_SMALL));
-            g.drawString(preparing ? "Подключение / буферизация..." : (player == null ? "Остановлено" : (paused ? "Пауза" : "Воспроизведение")),12,92,Graphics.LEFT|Graphics.TOP);
+            g.drawString(preparing ? "Подключение / буферизация..." : (player == null ? "Остановлено" : (paused ? "Пауза" : "Воспроизведение")),12,h * 29 / 100,Graphics.LEFT|Graphics.TOP);
             long pos = 0;
             if (player != null) try { pos = player.getMediaTime(); } catch(Exception ignored) {}
-            g.setColor(54,57,67); g.fillRoundRect(12,132,w-24,7,5,5);
+            g.setColor(54,57,67); g.fillRoundRect(12,progressY,w-24,7,5,5);
             if (duration > 0) {
                 int pw = (int)(((long)(w-24) * pos) / duration);
                 if (pw < 0) pw = 0; if (pw > w-24) pw = w-24;
-                g.setColor(255,91,48); g.fillRoundRect(12,132,pw,7,5,5);
+                g.setColor(255,91,48); g.fillRoundRect(12,progressY,pw,7,5,5);
             }
             g.setColor(210,213,220);
-            g.drawString(timeText(pos)+" / "+timeText(duration),12,145,Graphics.LEFT|Graphics.TOP);
+            g.drawString(timeText(pos)+" / "+timeText(duration),12,progressY+12,Graphics.LEFT|Graphics.TOP);
             g.setColor(255,255,255);
             g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_BOLD,Font.SIZE_MEDIUM));
-            g.drawString("◀     "+(paused ? "▶" : "Ⅱ")+"     ▶",w/2,190,Graphics.HCENTER|Graphics.TOP);
+            g.drawString("◀     "+(paused ? "▶" : "Ⅱ")+"     ▶",w/2,controlsY,Graphics.HCENTER|Graphics.TOP);
             g.setColor(175,181,192);
             g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_PLAIN,Font.SIZE_SMALL));
-            g.drawString("← / →  предыдущий / следующий",12,225,Graphics.LEFT|Graphics.TOP);
-            g.drawString("4 / 6  перемотка на 10 сек",12,241,Graphics.LEFT|Graphics.TOP);
-            g.drawString(volume == null ? "Боковые клавиши телефона — звук" : "↑ / ↓  громкость     5  стоп",12,257,Graphics.LEFT|Graphics.TOP);
-            g.drawString("OK  пауза / продолжить",12,273,Graphics.LEFT|Graphics.TOP);
+            g.drawString("← / →  предыдущий / следующий",12,hintsY,Graphics.LEFT|Graphics.TOP);
+            g.drawString("4 / 6  перемотка на 10 сек",12,hintsY+15,Graphics.LEFT|Graphics.TOP);
+            g.drawString(volume == null ? "Боковые клавиши телефона — звук" : "↑ / ↓  громкость     5  стоп",12,hintsY+30,Graphics.LEFT|Graphics.TOP);
+            g.drawString("OK  пауза / продолжить",12,hintsY+45,Graphics.LEFT|Graphics.TOP);
             g.setColor(255,120,88);
-            g.drawString("Громкость: "+(volume == null ? "клавишами телефона" : volume.getLevel()+"%"),12,h-25,Graphics.LEFT|Graphics.TOP);
+            g.drawString("Громкость: "+(volume == null ? "клавишами телефона" : volume.getLevel()+"%"),12,h-18,Graphics.LEFT|Graphics.TOP);
         }
         protected void keyPressed(int keyCode) {
             int action = getGameAction(keyCode);
@@ -791,7 +802,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void createPlaylist() {
         final TextBox box = new TextBox("Новый плейлист", "", 32, TextField.ANY);
-        box.addCommand(OPEN_PLAYER); box.addCommand(SAVE); box.addCommand(BACK);
+box.addCommand(SAVE); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
                 if (c == OPEN_PLAYER) { showNowPlaying(); return; }
@@ -806,7 +817,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 }
             }
         });
-        display.setCurrent(box);
+        setScreen(box);
     }
 
     private void addCurrentToPlaylist() {
@@ -814,7 +825,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (playlists.size() == 0) { createPlaylist(); return; }
         List l = new List("Добавить в плейлист", List.IMPLICIT);
         for (int i = 0; i < playlists.size(); i++) l.append((String)playlists.elementAt(i), null);
-        l.addCommand(OPEN_PLAYER);
+
         l.addCommand(BACK);
         l.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
@@ -833,7 +844,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 }
             }
         });
-        display.setCurrent(l);
+        setScreen(l);
     }
 
     private void openPlaylist(int index) {
@@ -852,7 +863,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 }
             }
         });
-        display.setCurrent(l);
+        setScreen(l);
     }
 
     private void showCatalogMenu() {
@@ -872,15 +883,15 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         catalogMenu.append("Хип-хоп", null);
         catalogMenu.append("Релакс", null);
         catalogMenu.append("Поиск по названию", null);
-        catalogMenu.addCommand(OPEN_PLAYER);
+
         catalogMenu.addCommand(BACK);
         catalogMenu.setCommandListener(this);
-        display.setCurrent(catalogMenu);
+        setScreen(catalogMenu);
     }
 
     private void showSearch() {
         final TextBox box = new TextBox("Поиск треков Jamendo", "", 100, TextField.ANY);
-        box.addCommand(OPEN_PLAYER); box.addCommand(SEARCH); box.addCommand(BACK);
+box.addCommand(SEARCH); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
                 if (c == OPEN_PLAYER) { showNowPlaying(); return; }
@@ -890,7 +901,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 beginJamendoLoad("search", query, "", true);
             }
         });
-        display.setCurrent(box);
+        setScreen(box);
     }
 
     private void beginJamendoLoad(final String mode, final String query, final String genre, final boolean reset) {
@@ -921,7 +932,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         Alert wait = new Alert("Jamendo", "Загружаем список треков...", null, AlertType.INFO);
         wait.setTimeout(Alert.FOREVER);
-        display.setCurrent(wait);
+        setScreen(wait);
         Thread worker = new Thread(new Runnable() {
             public void run() {
                 try {
@@ -941,7 +952,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showJamendoConfig() {
         final TextBox box = new TextBox("Jamendo Client ID", jamendoClientId, 80, TextField.ANY);
-        box.addCommand(OPEN_PLAYER); box.addCommand(SAVE); box.addCommand(BACK);
+box.addCommand(SAVE); box.addCommand(BACK);
         box.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
                 if (c == OPEN_PLAYER) { showNowPlaying(); return; }
@@ -952,7 +963,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 showHome();
             }
         });
-        display.setCurrent(box);
+        setScreen(box);
     }
 
     private void requestJamendoPage() throws Exception {
@@ -1130,7 +1141,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void showJamendoResults() {
         jamendoCanvas = new JamendoCanvas();
-        display.setCurrent(jamendoCanvas);
+        setScreen(jamendoCanvas);
         jamendoCanvas.repaint();
         if (jamendoTitles.size() > 0) loadJamendoCover(0);
     }
@@ -1202,7 +1213,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             alert("Память", "Нет доступных накопителей.");
             return;
         }
-        downloadRootsList.addCommand(OPEN_PLAYER);
+
         downloadRootsList.addCommand(BACK);
         downloadRootsList.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
@@ -1215,7 +1226,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 }
             }
         });
-        display.setCurrent(downloadRootsList);
+        setScreen(downloadRootsList);
     }
 
     private void beginJamendoDownload(final int index, final String root) {
@@ -1225,7 +1236,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         downloadBusy = true;
         Alert wait = new Alert("Скачивание", "Сохраняем " + shortText(title, 24), null, AlertType.INFO);
         wait.setTimeout(Alert.FOREVER);
-        display.setCurrent(wait);
+        setScreen(wait);
 
         Thread worker = new Thread(new Runnable() {
             public void run() {
@@ -1386,7 +1397,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             alert("Память телефона", "Не найдено доступных накопителей.");
             return;
         }
-        downloadRootsList.addCommand(OPEN_PLAYER);
+
         downloadRootsList.addCommand(BACK);
         downloadRootsList.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
@@ -1401,7 +1412,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 }
             }
         });
-        display.setCurrent(downloadRootsList);
+        setScreen(downloadRootsList);
     }
 
     private void beginJamendoDownload(final int index, final String root) {
@@ -1412,7 +1423,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         downloadBusy = true;
         Alert wait = new Alert("Скачивание", "Сохраняем: " + shortText(title, 24), null, AlertType.INFO);
         wait.setTimeout(Alert.FOREVER);
-        display.setCurrent(wait);
+        setScreen(wait);
 
         Thread worker = new Thread(new Runnable() {
             public void run() {
@@ -1546,7 +1557,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         private int top = 0;
         JamendoCanvas() {
             setFullScreenMode(true);
-            addCommand(OPEN_PLAYER);
+
             addCommand(PLAY);
             addCommand(FAVORITE);
             addCommand(DOWNLOAD);
@@ -1621,7 +1632,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         urlField = new TextField("HTTP/HTTPS URL:", "", 220, TextField.URL);
         f.append(urlField);
         f.append("Можно открыть прямой аудиофайл или поток, доступный телефону.");
-        f.addCommand(OPEN_PLAYER); f.addCommand(PLAY); f.addCommand(BACK);
+f.addCommand(PLAY); f.addCommand(BACK);
         f.setCommandListener(new CommandListener() {
             public void commandAction(Command c, Displayable d) {
                 if (c == OPEN_PLAYER) { showNowPlaying(); return; }
@@ -1634,7 +1645,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 }
             }
         });
-        display.setCurrent(f);
+        setScreen(f);
     }
 
     private void showSettings() {
@@ -1643,8 +1654,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         f.append("Случайный порядок: " + (shuffle ? "включён" : "выключен"));
         f.append("Библиотека и избранное сохраняются в памяти телефона (RMS).");
         f.append("Доступ к папкам требует JSR-75 и разрешения телефона.");
-        f.addCommand(OPEN_PLAYER);
-        f.addCommand(new Command("Повтор", Command.SCREEN, 1));
+f.addCommand(new Command("Повтор", Command.SCREEN, 1));
         f.addCommand(new Command("Случайно", Command.SCREEN, 2));
         f.addCommand(CLEAR); f.addCommand(BACK);
         f.setCommandListener(new CommandListener() {
@@ -1656,7 +1666,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 else if (c == CLEAR) { library.removeAllElements(); favorites.removeAllElements(); saveData(); alert("Память", "Локальные списки очищены."); }
             }
         });
-        display.setCurrent(f);
+        setScreen(f);
     }
 
     private void loadConfig() {
@@ -1796,7 +1806,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private void alert(String title, String message) {
         Alert a = new Alert(title, message, null, AlertType.INFO);
         a.setTimeout(5000);
-        display.setCurrent(a);
+        setScreen(a);
     }
 
     public void commandAction(Command c, Displayable d) {
