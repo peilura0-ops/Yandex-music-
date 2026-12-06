@@ -2,7 +2,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
  <modelVersion>4.0.0</modelVersion>
- <groupId>ru.peilura0</groupId><artifactId>yandex-music-5730</artifactId><version>0.4.0</version>
+ <groupId>ru.peilura0</groupId><artifactId>open-music-player-5730</artifactId><version>0.5.0</version>
  <properties><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
  <dependencies>
   <dependency><groupId>org.microemu</groupId><artifactId>cldcapi11</artifactId><version>2.0.4</version><scope>provided</scope></dependency>
