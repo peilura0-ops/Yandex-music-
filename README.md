@@ -1,32 +1,36 @@
-# Yandex Music 5730 — Java ME 0.3.0
+# Open Music Player 5730 — Java ME 0.5.0
 
-A Java ME music player shell for Nokia 5730 XpressMusic (S60 3rd Edition FP2, 240×320).
+A Java ME music player for Nokia 5730 XpressMusic (S60 3rd Edition FP2, 240×320).
 
-## Implemented in source
+## Features in the current source
 
-- Classic Java ME lists, forms, commands and dialogs.
-- Persistent local library and favourites (RMS).
-- File browser using optional JSR-75 FileConnection.
-- Playback of local audio files through MMAPI (JSR-135).
-- Direct HTTP/HTTPS audio stream playback.
-- Queue, next/previous, repeat and shuffle.
-- Player screen with volume and seek controls.
-- Named playlist creation and storing the currently playing track.
-- Yandex Music search handoff to the phone browser.
+- Classic keypad-friendly Java ME interface.
+- Local library, favourites and playlists stored in RMS.
+- Optional phone-folder browsing through JSR-75 FileConnection.
+- Local audio playback and direct HTTP/HTTPS audio stream playback through MMAPI.
+- Queue controls, next/previous, repeat and shuffle.
+- Player screen with volume and seek controls where supported by the device.
+- Jamendo public catalogue: popular and new tracks, genre browsing and title search.
+- Jamendo Client ID entered in the application and saved locally in RMS; it is not embedded in this repository.
+- Jamendo track metadata and licence information are shown when supplied by the API.
 
-## Yandex Music integration status
+## Jamendo API
 
-This is not an official Yandex Music client and does not yet browse or play the Yandex catalogue inside the application. Yandex does not provide a confirmed public third-party music-catalog API for this use. Community-maintained documentation describes undocumented endpoints; relying on those would be fragile and may not be authorized. This project therefore does not scrape the service, collect account passwords, or bypass authentication, subscription checks, or DRM. The search item opens Yandex Music in the browser.
+The catalogue uses Jamendo's public read-only API. Create an application in the Jamendo Developer Portal (https://devportal.jamendo.com/) and use its Client ID in the Настроить Jamendo API menu inside the MIDlet. A Client Secret and user password are not needed for public catalogue requests.
+
+Use the catalogue and audio only in accordance with Jamendo's API terms and the licence shown for each track. Availability of direct audio URLs, permitted playback contexts and redistribution rights can vary by track and licence. The application does not bypass DRM, subscription checks or private-account authentication.
 
 ## Device requirements and limitations
 
-- MIDP 2.0 / CLDC 1.1
-- MMAPI / JSR-135 for playback
-- Optional JSR-75 FileConnection for browsing local files
+- MIDP 2.0 / CLDC 1.1.
+- MMAPI / JSR-135 for audio playback.
+- Optional JSR-75 FileConnection for browsing local files.
 - File access may require a trusted signature and user permission.
-- Supported audio codecs and seek support depend on the phone firmware.
-- Some files or HTTPS streams may not be playable on the device.
+- Supported codecs, HTTPS compatibility, buffering and seeking depend on phone firmware and network.
+- A successful CI build does not prove that every stream will play on the physical phone.
 
-## Build status
+## Build
 
-Source files are provided, but no installable JAR has been compiled or verified on a Nokia 5730 yet. The build environment must include the Java ME SDK APIs for MIDP 2.0, CLDC 1.1, MMAPI and JSR-75. Update JAR size and URL in the JAD after building.
+GitHub Actions builds the MIDlet for CLDC and publishes OpenMusicPlayer.jar and OpenMusicPlayer.jad as the workflow artifact OpenMusicPlayer5730-0.5.0. The JAD JAR-size field is generated from the actual output.
+
+The current source and build workflow still require a successful Actions run and on-device testing before this release can be called verified.
