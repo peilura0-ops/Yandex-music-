@@ -511,7 +511,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             return;
         }
         catalogMenu = new List("Каталог Jamendo", List.IMPLICIT);
-        catalogMenu.append("Популярные треки", null);
+        catalogMenu.append("Рекомендации Jamendo", null);
+        catalogMenu.append("Популярное на Jamendo", null);
         catalogMenu.append("Новые композиции", null);
         catalogMenu.append("Рок", null);
         catalogMenu.append("Электронная музыка", null);
@@ -551,9 +552,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             jamendoGenre = genre;
             jamendoOffset = 0;
             jamendoHasMore = false;
-            jamendoCatalogTitle = mode.equals("popular") ? "Популярные" :
+            jamendoCatalogTitle = mode.equals("recommend") ? "Рекомендации Jamendo" :
+                (mode.equals("popular") ? "Популярное на Jamendo" :
                 (mode.equals("new") ? "Новинки" :
-                (mode.equals("genre") ? "Жанр: " + genre : "Поиск: " + query));
+                (mode.equals("genre") ? "Жанр: " + genre : "Поиск: " + query)));
             jamendoUrls = new Vector();
             jamendoTitles = new Vector();
             jamendoLicenses = new Vector();
@@ -594,13 +596,20 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     private void requestJamendoPage() throws Exception {
-        String request = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(jamendoClientId) +
-            "&format=json&limit=30&offset=" + jamendoOffset +
-            "&audioformat=mp31&include=licenses&type=single+albumtrack";
-        if (jamendoMode.equals("popular")) request += "&order=popularity_total_desc";
-        else if (jamendoMode.equals("new")) request += "&order=releasedate_desc";
-        else if (jamendoMode.equals("genre")) request += "&featured=1&tags=" + encode(jamendoGenre);
-        else if (jamendoMode.equals("search")) request += "&namesearch=" + encode(jamendoQuery);
+        String request;
+        if (jamendoMode.equals("popular")) {
+            request = "https://api.jamendo.com/v3.0/charts/track/?client_id=" + encode(jamendoClientId) +
+                "&format=json&limit=30&offset=" + jamendoOffset +
+                "&audioformat=mp31&include=licenses";
+        } else {
+            request = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(jamendoClientId) +
+                "&format=json&limit=30&offset=" + jamendoOffset +
+                "&audioformat=mp31&include=licenses&type=single+albumtrack";
+            if (jamendoMode.equals("recommend")) request += "&featured=1&boost=popularity_month";
+            else if (jamendoMode.equals("new")) request += "&order=releasedate_desc";
+            else if (jamendoMode.equals("genre")) request += "&featured=1&tags=" + encode(jamendoGenre);
+            else if (jamendoMode.equals("search")) request += "&namesearch=" + encode(jamendoQuery);
+        }
 
         HttpConnection connection = null;
         InputStream input = null;
@@ -942,15 +951,16 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         } else if (d == catalogMenu) {
             int selected = catalogMenu.getSelectedIndex();
             if (c == List.SELECT_COMMAND) {
-                if (selected == 0) beginJamendoLoad("popular", "", "", true);
-                else if (selected == 1) beginJamendoLoad("new", "", "", true);
-                else if (selected == 2) beginJamendoLoad("genre", "", "rock", true);
-                else if (selected == 3) beginJamendoLoad("genre", "", "electronic", true);
-                else if (selected == 4) beginJamendoLoad("genre", "", "jazz", true);
-                else if (selected == 5) beginJamendoLoad("genre", "", "classical", true);
-                else if (selected == 6) beginJamendoLoad("genre", "", "hiphop", true);
-                else if (selected == 7) beginJamendoLoad("genre", "", "relaxation", true);
-                else if (selected == 8) showSearch();
+                if (selected == 0) beginJamendoLoad("recommend", "", "", true);
+                else if (selected == 1) beginJamendoLoad("popular", "", "", true);
+                else if (selected == 2) beginJamendoLoad("new", "", "", true);
+                else if (selected == 3) beginJamendoLoad("genre", "", "rock", true);
+                else if (selected == 4) beginJamendoLoad("genre", "", "electronic", true);
+                else if (selected == 5) beginJamendoLoad("genre", "", "jazz", true);
+                else if (selected == 6) beginJamendoLoad("genre", "", "classical", true);
+                else if (selected == 7) beginJamendoLoad("genre", "", "hiphop", true);
+                else if (selected == 8) beginJamendoLoad("genre", "", "relaxation", true);
+                else if (selected == 9) showSearch();
             }
         } else if (d == jamendoList) {
             int selected = jamendoList.getSelectedIndex();
