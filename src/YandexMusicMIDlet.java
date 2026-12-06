@@ -221,6 +221,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else if (action == UP && selected >= 2) selected -= 2;
             else if (action == DOWN && selected <= 5) selected += 2;
             else if (action == FIRE) { openHomeSelection(selected); return; }
+            else if (keyCode == KEY_NUM0) { showNowPlaying(); return; }
             repaint();
         }
     }
@@ -540,104 +541,85 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
 
     private void playCurrent() {
         if (queueIndex < 0 || queueIndex >= queue.size()) return;
-        currentUrl = (String)queue.elementAt(queueIndex);
-        currentTitle = (queueIndex < queueTitles.size()) ? (String)queueTitles.elementAt(queueIndex) : titleFromUri(currentUrl);
+        final String url = (String)queue.elementAt(queueIndex);
+        final String title = (queueIndex < queueTitles.size()) ? (String)queueTitles.elementAt(queueIndex) : titleFromUri(url);
         stopPlayer();
-        try {
-            if (currentUrl.startsWith("file:///")) {
-                activeFile = (FileConnection)Connector.open(currentUrl, Connector.READ);
-                activeStream = activeFile.openInputStream();
-                player = Manager.createPlayer(activeStream, contentType(currentUrl));
-            } else if (currentUrl.indexOf("jamendo.com") >= 0) {
-                player = createJamendoStreamPlayer(currentUrl);
-            } else {
-                player = Manager.createPlayer(currentUrl);
+        final int generation = playbackGeneration;
+        currentUrl = url;
+        currentTitle = title;
+        preparing = true;
+        duration = -1;
+        showNowPlaying();
+
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                Player created = null;
+                FileConnection localFile = null;
+                InputStream localStream = null;
+                try {
+                    if (url.startsWith("file:///")) {
+                        localFile = (FileConnection)Connector.open(url, Connector.READ);
+                        localStream = localFile.openInputStream();
+                        created = Manager.createPlayer(localStream, contentType(url));
+                    } else {
+                        // MMAPI's URL locator streams progressively. Avoid a separate
+                        // HTTP preflight GET which would download/open the same track twice.
+                        created = Manager.createPlayer(url);
+                    }
+                    created.addPlayerListener(YandexMusicMIDlet.this);
+                    created.realize();
+                    created.prefetch();
+
+                    VolumeControl newVolume = (VolumeControl)created.getControl("VolumeControl");
+                    long newDuration = created.getDuration();
+                    synchronized (YandexMusicMIDlet.this) {
+                        if (generation != playbackGeneration) {
+                            try { created.close(); } catch (Exception ignored) { }
+                            try { if (localStream != null) localStream.close(); } catch (Exception ignored) { }
+                            try { if (localFile != null) localFile.close(); } catch (Exception ignored) { }
+                            return;
+                        }
+                        player = created;
+                        activeFile = localFile;
+                        activeStream = localStream;
+                        activeHttp = null;
+                        volume = newVolume;
+                        volumeUnavailable = (newVolume == null);
+                        if (newVolume != null) newVolume.setLevel(75);
+                        duration = newDuration;
+                        paused = false;
+                        preparing = false;
+                        created.start();
+                    }
+                    display.callSerially(new Runnable() {
+                        public void run() {
+                            if (generation == playbackGeneration) showNowPlaying();
+                        }
+                    });
+                } catch (final Exception error) {
+                    try { if (created != null) created.close(); } catch (Exception ignored) { }
+                    try { if (localStream != null) localStream.close(); } catch (Exception ignored) { }
+                    try { if (localFile != null) localFile.close(); } catch (Exception ignored) { }
+                    display.callSerially(new Runnable() {
+                        public void run() {
+                            if (generation == playbackGeneration) {
+                                preparing = false;
+                                player = null;
+                                alert("Не удалось воспроизвести",
+                                    error.toString() + "\nПроверьте интернет, формат и разрешение доступа.");
+                                showNowPlaying();
+                            }
+                        }
+                    });
+                }
             }
-            player.addPlayerListener(this);
-            player.realize();
-            player.prefetch();
-            volume = (VolumeControl)player.getControl("VolumeControl");
-            volumeUnavailable = (volume == null);
-            if (volume != null) volume.setLevel(75);
-            duration = player.getDuration();
-            player.start();
-            paused = false;
-            showNowPlaying();
-        } catch (Exception e) {
-            stopPlayer();
-            alert("Не удалось воспроизвести", e.toString() + "\nФормат может не поддерживаться телефоном.");
-        }
+        });
+        worker.start();
     }
 
-    /**
-     * Resolve Jamendo HTTPS/CDN redirects through JSR-118, then pass an
-     * explicitly typed MP3 stream to MMAPI.
-     */
-    /**
-     * Resolve Jamendo redirects. Prefer a URL locator because some older
-     * Nokia MMAPI implementations cannot create a player from a network
-     * InputStream even when the stream itself is valid MP3.
-     */
+    /** MMAPI URL locator avoids buffering the entire online track in Java heap. */
     private Player createJamendoStreamPlayer(String url) throws Exception {
-        String target = url;
-        for (int attempt = 0; attempt < 6; attempt++) {
-            HttpConnection connection = (HttpConnection)Connector.open(target, Connector.READ, true);
-            connection.setRequestMethod(HttpConnection.GET);
-            connection.setRequestProperty("User-Agent", "OpenMusicPlayer5730/0.5");
-            connection.setRequestProperty("Accept", "audio/mpeg,audio/*,*/*");
-            int status = connection.getResponseCode();
-
-            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                String location = connection.getHeaderField("Location");
-                connection.close();
-                if (location == null || location.length() == 0) {
-                    throw new IOException("Jamendo: перенаправление без адреса.");
-                }
-                if (location.startsWith("//")) {
-                    int schemeEnd = target.indexOf(':');
-                    target = (schemeEnd > 0 ? target.substring(0, schemeEnd) : "https") + ":" + location;
-                } else if (location.startsWith("/")) {
-                    int schemeEnd = target.indexOf("://");
-                    int hostEnd = target.indexOf('/', schemeEnd + 3);
-                    String origin = hostEnd < 0 ? target : target.substring(0, hostEnd);
-                    target = origin + location;
-                } else {
-                    target = location;
-                }
-                continue;
-            }
-
-            if (status != 200 && status != 206) {
-                connection.close();
-                throw new IOException("Jamendo HTTP " + status);
-            }
-
-            String mime = connection.getHeaderField("Content-Type");
-            if (mime != null && mime.toLowerCase().indexOf("text/html") >= 0) {
-                connection.close();
-                throw new IOException("Jamendo вернул веб-страницу вместо MP3.");
-            }
-
-            try {
-                Player directPlayer = Manager.createPlayer(target);
-                connection.close();
-                return directPlayer;
-            } catch (Exception directError) {
-                activeHttp = connection;
-                activeStream = connection.openInputStream();
-                try {
-                    return Manager.createPlayer(activeStream, "audio/mpeg");
-                } catch (Exception streamError) {
-                    try { activeStream.close(); } catch (Exception ignored) { }
-                    try { connection.close(); } catch (Exception ignored) { }
-                    activeStream = null;
-                    activeHttp = null;
-                    throw new IOException("MMAPI не принял поток Jamendo. URL-плеер: " +
-                        directError.toString() + "; поток: " + streamError.toString());
-                }
-            }
-        }
-        throw new IOException("Слишком много перенаправлений Jamendo.");
+        return Manager.createPlayer(url);
     }
 
     private void showNowPlaying() {
@@ -689,7 +671,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             g.drawString(shortText(currentTitle,25),12,66,Graphics.LEFT|Graphics.TOP);
             g.setColor(170,176,188);
             g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_PLAIN,Font.SIZE_SMALL));
-            g.drawString(player == null ? "Остановлено" : (paused ? "Пауза" : "Воспроизведение"),12,92,Graphics.LEFT|Graphics.TOP);
+            g.drawString(preparing ? "Подключение / буферизация..." : (player == null ? "Остановлено" : (paused ? "Пауза" : "Воспроизведение")),12,92,Graphics.LEFT|Graphics.TOP);
             long pos = 0;
             if (player != null) try { pos = player.getMediaTime(); } catch(Exception ignored) {}
             g.setColor(54,57,67); g.fillRoundRect(12,132,w-24,7,5,5);
@@ -722,6 +704,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else if (keyCode == KEY_NUM4) seekBy(-10);
             else if (keyCode == KEY_NUM6) seekBy(10);
             else if (keyCode == KEY_NUM5) { stopPlayer(); repaint(); }
+            else if (keyCode == KEY_NUM0) { showNowPlaying(); return; }
             repaint();
         }
     }
@@ -735,7 +718,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         } catch (Exception e) { alert("Плеер", e.toString()); }
     }
 
-    private void stopPlayer() {
+    private synchronized void stopPlayer() {
+        playbackGeneration++;
+        preparing = false;
         if (player != null) {
             try { player.stop(); } catch (Exception e) { }
             try { player.deallocate(); } catch (Exception e) { }
@@ -768,9 +753,14 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         playCurrent();
     }
 
-    public void playerUpdate(Player p, String event, Object data) {
-        if (PlayerListener.END_OF_MEDIA.equals(event)) nextTrack();
-        else if (PlayerListener.ERROR.equals(event)) alert("Ошибка воспроизведения", String.valueOf(data));
+    public void playerUpdate(final Player p, final String event, final Object data) {
+        display.callSerially(new Runnable() {
+            public void run() {
+                if (p != player) return;
+                if (PlayerListener.END_OF_MEDIA.equals(event)) nextTrack();
+                else if (PlayerListener.ERROR.equals(event)) alert("Ошибка воспроизведения", String.valueOf(data));
+            }
+        });
     }
 
     private void addCurrentToFavorites() {
@@ -1241,6 +1231,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             if (action == UP && selected > 0) { selected--; loadJamendoCover(selected); }
             else if (action == DOWN && selected + 1 < jamendoTitles.size()) { selected++; loadJamendoCover(selected); }
             else if (action == FIRE) { playJamendoTrack(selected); return; }
+            else if (keyCode == KEY_NUM0) { showNowPlaying(); return; }
             repaint();
         }
     }
