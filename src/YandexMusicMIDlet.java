@@ -24,6 +24,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private List favoritesList;
     private List playlistsList;
     private List jamendoList;
+    private JamendoCanvas jamendoCanvas;
     private List catalogMenu;
     private Form nowForm;
     private TextField urlField;
@@ -46,6 +47,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private Vector jamendoUrls = new Vector();
     private Vector jamendoTitles = new Vector();
     private Vector jamendoLicenses = new Vector();
+    private Vector jamendoArtists = new Vector();
+    private Vector jamendoCoverUrls = new Vector();
+    private Vector jamendoCovers = new Vector();
     private String jamendoClientId = "";
     private String jamendoMode = "popular";
     private String jamendoQuery = "";
@@ -559,6 +563,9 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             jamendoUrls = new Vector();
             jamendoTitles = new Vector();
             jamendoLicenses = new Vector();
+            jamendoArtists = new Vector();
+            jamendoCoverUrls = new Vector();
+            jamendoCovers = new Vector();
         }
         Alert wait = new Alert("Jamendo", "Загружаем список треков...", null, AlertType.INFO);
         wait.setTimeout(Alert.FOREVER);
@@ -657,10 +664,14 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             String audio = jsonField(object, "audio");
             String title = jsonField(object, "name");
             String artist = jsonField(object, "artist_name");
+            String cover = jsonField(object, "album_image");
             String license = jsonField(object, "license_ccurl");
             if (audio.length() > 0) {
                 jamendoUrls.addElement(audio);
-                jamendoTitles.addElement((artist.length() == 0 ? "" : artist + " - ") + title);
+                jamendoTitles.addElement(title);
+                jamendoArtists.addElement(artist);
+                jamendoCoverUrls.addElement(cover);
+                jamendoCovers.addElement(null);
                 jamendoLicenses.addElement(license);
             }
             position = close + 1;
@@ -722,19 +733,40 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         return value.toString();
     }
 
+    private String jamendoDisplayTitle(int index) {
+        if (index < 0 || index >= jamendoTitles.size()) return "";
+        String artist = index < jamendoArtists.size() ? (String)jamendoArtists.elementAt(index) : "";
+        String title = (String)jamendoTitles.elementAt(index);
+        return artist.length() == 0 ? title : artist + " - " + title;
+    }
+
     private void showJamendoResults() {
-        jamendoList = new List("Jamendo " + jamendoCatalogTitle + " (" + jamendoTitles.size() + ")", List.IMPLICIT);
-        for (int i = 0; i < jamendoTitles.size(); i++) {
-            String row = (i + 1) + ". " + (String)jamendoTitles.elementAt(i);
-            jamendoList.append(row, null);
-        }
-        if (jamendoTitles.size() == 0) jamendoList.append("Нет результатов", null);
-        jamendoList.addCommand(PLAY);
-        jamendoList.addCommand(FAVORITE);
-        if (jamendoHasMore) jamendoList.addCommand(MORE);
-        jamendoList.addCommand(BACK);
-        jamendoList.setCommandListener(this);
-        display.setCurrent(jamendoList);
+        jamendoCanvas = new JamendoCanvas();
+        display.setCurrent(jamendoCanvas);
+        jamendoCanvas.repaint();
+        if (jamendoTitles.size() > 0) loadJamendoCover(0);
+    }
+
+    private void loadJamendoCover(final int index) {
+        if (index < 0 || index >= jamendoCoverUrls.size()) return;
+        if (jamendoCovers.elementAt(index) != null) return;
+        final String url = (String)jamendoCoverUrls.elementAt(index);
+        if (url == null || url.length() == 0) return;
+        jamendoCovers.setElementAt("LOADING", index);
+        Thread loader = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Image cover = Image.createImage(url);
+                    jamendoCovers.setElementAt(cover, index);
+                } catch (Exception ignored) {
+                    jamendoCovers.setElementAt(null, index);
+                }
+                if (jamendoCanvas != null) display.callSerially(new Runnable() {
+                    public void run() { if (jamendoCanvas != null) jamendoCanvas.repaint(); }
+                });
+            }
+        });
+        loader.start();
     }
 
     private void playJamendoTrack(int index) {
@@ -743,13 +775,85 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         queueTitles = new Vector();
         for (int i = 0; i < jamendoUrls.size(); i++) {
             queue.addElement(jamendoUrls.elementAt(i));
-            queueTitles.addElement(jamendoTitles.elementAt(i));
+            queueTitles.addElement(jamendoDisplayTitle(i));
         }
         queueIndex = index;
-        currentTitle = (String)jamendoTitles.elementAt(index);
+        currentTitle = jamendoDisplayTitle(index);
         String license = (String)jamendoLicenses.elementAt(index);
         playCurrent();
         if (license.length() > 0) alert("Лицензия / источник", currentTitle + "\nJamendo / Creative Commons:\n" + license);
+    }
+
+    private class JamendoCanvas extends Canvas {
+        private int selected = 0;
+        private int top = 0;
+        JamendoCanvas() {
+            setFullScreenMode(true);
+            addCommand(PLAY);
+            addCommand(FAVORITE);
+            if (jamendoHasMore) addCommand(MORE);
+            addCommand(BACK);
+            setCommandListener(YandexMusicMIDlet.this);
+        }
+        protected void paint(Graphics g) {
+            int w = getWidth(), h = getHeight();
+            g.setColor(15, 16, 21); g.fillRect(0, 0, w, h);
+            g.setColor(255, 91, 48); g.fillRect(0, 0, w, 3);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+            g.drawString(shortText(jamendoCatalogTitle, 27), 10, 9, Graphics.LEFT | Graphics.TOP);
+            g.setColor(160,165,177);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            g.drawString(jamendoTitles.size() + " треков  •  Jamendo", 10, 29, Graphics.LEFT | Graphics.TOP);
+            int rowH = 57;
+            int listBottom = h - 58;
+            int visible = (listBottom - 48) / rowH;
+            if (visible < 1) visible = 1;
+            if (selected < top) top = selected;
+            if (selected >= top + visible) top = selected - visible + 1;
+            for (int n = top; n < jamendoTitles.size() && n < top + visible; n++) {
+                int y = 46 + (n - top) * rowH;
+                if (n == selected) { g.setColor(54, 35, 32); g.fillRoundRect(7, y, w - 14, 52, 8, 8); }
+                else { g.setColor(31, 34, 42); g.fillRoundRect(7, y, w - 14, 52, 8, 8); }
+                Image cover = jamendoCovers.elementAt(n) instanceof Image ? (Image)jamendoCovers.elementAt(n) : null;
+                if (cover != null) g.drawImage(cover, 12, y + 4, Graphics.LEFT | Graphics.TOP);
+                else {
+                    g.setColor(cover == null ? 76 : 90, 43, 38);
+                    g.fillRoundRect(12, y + 4, 44, 44, 6, 6);
+                    g.setColor(255, 190, 160);
+                    g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE));
+                    g.drawString("♫", 25, y + 12, Graphics.LEFT | Graphics.TOP);
+                }
+                String title = (String)jamendoTitles.elementAt(n);
+                String artist = (String)jamendoArtists.elementAt(n);
+                g.setColor(255,255,255);
+                g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
+                g.drawString(shortText(title, 23), 64, y + 9, Graphics.LEFT | Graphics.TOP);
+                g.setColor(174,180,191);
+                g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+                g.drawString(shortText(artist, 25), 64, y + 27, Graphics.LEFT | Graphics.TOP);
+                g.setColor(255,130,94);
+                g.drawString(n == selected ? "▶" : "♫", 64, y + 39, Graphics.LEFT | Graphics.TOP);
+            }
+            int barY = h - 53;
+            g.setColor(42, 44, 53); g.fillRect(0, barY, w, 53);
+            g.setColor(255, 94, 52); g.fillRect(0, barY, w, 2);
+            g.setColor(255,255,255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
+            g.drawString("СЕЙЧАС ИГРАЕТ", 9, barY + 6, Graphics.LEFT | Graphics.TOP);
+            g.drawString(shortText(currentTitle, 26), 9, barY + 20, Graphics.LEFT | Graphics.TOP);
+            g.setColor(180,185,196);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            g.drawString(player == null ? "Выберите трек" : (paused ? "Пауза" : "♫ Воспроизведение"), 9, barY + 36, Graphics.LEFT | Graphics.TOP);
+            g.drawString("↑↓ выбор   OK играть", 112, barY + 36, Graphics.LEFT | Graphics.TOP);
+        }
+        protected void keyPressed(int keyCode) {
+            int action = getGameAction(keyCode);
+            if (action == UP && selected > 0) { selected--; loadJamendoCover(selected); }
+            else if (action == DOWN && selected + 1 < jamendoTitles.size()) { selected++; loadJamendoCover(selected); }
+            else if (action == FIRE) { playJamendoTrack(selected); return; }
+            repaint();
+        }
     }
 
     private void showUrlEntry() {
@@ -913,6 +1017,18 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else if (c.getLabel().equals("Сейчас")) showNowPlaying();
             return;
         }
+        if (d == jamendoCanvas) {
+            int selected = jamendoCanvas.selected;
+            if (c == BACK) showCatalogMenu();
+            else if (c == PLAY) playJamendoTrack(selected);
+            else if (c == FAVORITE && selected >= 0 && selected < jamendoUrls.size()) {
+                String stream = (String)jamendoUrls.elementAt(selected);
+                if (!favorites.contains(stream)) { favorites.addElement(stream); saveVector(FAVORITES_STORE, favorites); }
+                alert("Избранное", "Добавлено: " + jamendoDisplayTitle(selected));
+            } else if (c == MORE && jamendoHasMore) beginJamendoLoad(jamendoMode, jamendoQuery, jamendoGenre, false);
+            return;
+        }
+
         if (c == BACK) {
             if (d == folderList) { currentFolder = ""; showHome(); }
             else showHome();
