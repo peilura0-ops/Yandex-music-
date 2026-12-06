@@ -18,6 +18,7 @@ import java.util.Vector;
 public class YandexMusicMIDlet extends MIDlet implements CommandListener, PlayerListener {
     private Display display;
     private List home;
+    private HomeCanvas homeCanvas;
     private List trackList;
     private List folderList;
     private List favoritesList;
@@ -91,18 +92,125 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     private void showHome() {
-        home = new List("Open Music Player", List.IMPLICIT);
-        home.append("Сейчас играет", null);
-        home.append("Моя музыка", null);
-        home.append("Папки телефона", null);
-        home.append("Избранное", null);
-        home.append("Плейлисты", null);
-        home.append("Каталог Jamendo", null);
-        home.append("Настроить Jamendo API", null);
-        home.append("Открыть аудиоссылку", null);
-        home.append("Настройки", null);
-        home.setCommandListener(this);
-        display.setCurrent(home);
+        if (homeCanvas == null) homeCanvas = new HomeCanvas();
+        display.setCurrent(homeCanvas);
+        homeCanvas.repaint();
+    }
+
+    private void openHomeSelection(int index) {
+        if (index == 0) showSearch();
+        else if (index == 1) showCatalogMenu();
+        else if (index == 2) showLibrary();
+        else if (index == 3) showFavorites();
+        else if (index == 4) showPlaylists();
+        else if (index == 5) { currentFolder = ""; showFolderBrowser(); }
+        else if (index == 6) showNowPlaying();
+        else if (index == 7) showSettings();
+    }
+
+    private static String shortText(String value, int max) {
+        if (value == null) return "";
+        if (value.length() <= max) return value;
+        return value.substring(0, max - 1) + "...";
+    }
+
+    private class HomeCanvas extends Canvas {
+        private int selected = 0;
+        private final String[] labels = {
+            "Поиск", "Каталог", "Моя музыка", "Избранное",
+            "Плейлисты", "Папки телефона", "Плеер", "Настройки"
+        };
+        private final String[] hints = {
+            "Найти трек", "Jamendo", "На устройстве", "Любимые треки",
+            "Мои подборки", "Локальные файлы", "Сейчас играет", "Параметры"
+        };
+
+        HomeCanvas() {
+            setFullScreenMode(true);
+            addCommand(OPEN);
+            addCommand(new Command("Сейчас", Command.SCREEN, 2));
+            setCommandListener(YandexMusicMIDlet.this);
+        }
+
+        protected void paint(Graphics g) {
+            int w = getWidth();
+            int h = getHeight();
+            g.setColor(15, 16, 20);
+            g.fillRect(0, 0, w, h);
+
+            g.setColor(255, 75, 35);
+            g.fillRoundRect(12, 12, 28, 28, 10, 10);
+            g.setColor(255, 255, 255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+            g.drawString("OM", 17, 18, Graphics.LEFT | Graphics.TOP);
+            g.drawString("OPEN MUSIC", 48, 12, Graphics.LEFT | Graphics.TOP);
+            g.setColor(170, 174, 184);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            g.drawString("музыка без границ", 48, 30, Graphics.LEFT | Graphics.TOP);
+
+            g.setColor(35, 37, 45);
+            g.fillRoundRect(12, 52, w - 24, 66, 12, 12);
+            g.setColor(255, 91, 48);
+            g.fillRoundRect(20, 61, 43, 43, 8, 8);
+            g.setColor(255, 255, 255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE));
+            g.drawString("♫", 32, 69, Graphics.LEFT | Graphics.TOP);
+            g.setColor(255, 133, 87);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
+            g.drawString("СЕЙЧАС ИГРАЕТ", 72, 60, Graphics.LEFT | Graphics.TOP);
+            g.setColor(255, 255, 255);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+            g.drawString(shortText(currentTitle, 22), 72, 76, Graphics.LEFT | Graphics.TOP);
+            g.setColor(185, 188, 198);
+            g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            g.drawString(player == null ? "Выберите музыку" : (paused ? "Пауза" : "Воспроизведение"), 72, 96, Graphics.LEFT | Graphics.TOP);
+
+            g.setColor(185, 188, 198);
+            g.drawString("ВАША МУЗЫКА", 14, 127, Graphics.LEFT | Graphics.TOP);
+            int gap = 8;
+            int tileW = (w - 24 - gap) / 2;
+            int tileH = 38;
+            int startY = 146;
+            for (int i = 0; i < labels.length; i++) {
+                int col = i % 2;
+                int row = i / 2;
+                int x = 12 + col * (tileW + gap);
+                int y = startY + row * (tileH + 7);
+                if (i == selected) {
+                    g.setColor(105, 43, 31);
+                    g.fillRoundRect(x, y, tileW, tileH, 9, 9);
+                    g.setColor(255, 100, 57);
+                    g.drawRoundRect(x, y, tileW, tileH, 9, 9);
+                } else {
+                    g.setColor(34, 36, 44);
+                    g.fillRoundRect(x, y, tileW, tileH, 9, 9);
+                }
+                g.setColor(255, 255, 255);
+                g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_SMALL));
+                g.drawString(labels[i], x + 7, y + 5, Graphics.LEFT | Graphics.TOP);
+                g.setColor(183, 186, 195);
+                g.setFont(Font.getFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+                g.drawString(hints[i], x + 7, y + 21, Graphics.LEFT | Graphics.TOP);
+            }
+
+            g.setColor(112, 115, 125);
+            g.drawLine(12, h - 23, w - 12, h - 23);
+            g.setColor(205, 207, 214);
+            g.drawString("← ↑ ↓ → выбор   OK открыть", 12, h - 18, Graphics.LEFT | Graphics.TOP);
+        }
+
+        protected void keyPressed(int keyCode) {
+            int action = getGameAction(keyCode);
+            if (action == LEFT && selected % 2 == 1) selected--;
+            else if (action == RIGHT && selected % 2 == 0) selected++;
+            else if (action == UP && selected >= 2) selected -= 2;
+            else if (action == DOWN && selected <= 5) selected += 2;
+            else if (action == FIRE) {
+                openHomeSelection(selected);
+                return;
+            }
+            repaint();
+        }
     }
 
     private void showLibrary() {
@@ -793,6 +901,11 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     public void commandAction(Command c, Displayable d) {
+        if (d == homeCanvas) {
+            if (c == OPEN) openHomeSelection(homeCanvas.selected);
+            else if (c.getLabel().equals("Сейчас")) showNowPlaying();
+            return;
+        }
         if (c == BACK) {
             if (d == folderList) { currentFolder = ""; showHome(); }
             else showHome();
