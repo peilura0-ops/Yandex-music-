@@ -14,6 +14,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener {
     private String currentTitle = "Нет композиции";
     private Player player;
     private boolean paused;
+    private long pausePosition = 0;
     private static final String STORE = "YM5730";
     private static final Command BACK = new Command("Назад", Command.BACK, 1);
     private static final Command PLAY = new Command("Играть", Command.OK, 1);
@@ -82,7 +83,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener {
         try {
             player = Manager.createPlayer(url);
             player.realize(); player.prefetch(); player.start();
-            paused = false; showPlayer();
+            paused = false; pausePosition = 0; showPlayer();
         } catch (Exception e) {
             player = null;
             alert("Не удалось открыть поток", e.toString() + "\nПроверьте ссылку, интернет и поддержку формата телефоном.");
@@ -95,8 +96,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener {
             return;
         }
         try {
-            if (paused) { player.start(); paused = false; }
-            else { player.stop(); paused = true; }
+            if (paused) { player.setMediaTime(pausePosition); player.start(); paused = false; }
+            else { pausePosition = player.getMediaTime(); player.stop(); paused = true; }
             showPlayer();
         } catch (Exception e) { alert("Ошибка плеера", e.toString()); }
     }
@@ -109,6 +110,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener {
             player = null;
         }
         paused = false;
+        pausePosition = 0;
     }
 
     private void showFavorites() {
