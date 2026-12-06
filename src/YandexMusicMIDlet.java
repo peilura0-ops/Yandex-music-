@@ -84,7 +84,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private static final Command ADD_TO_LIST = new Command("Добавить текущий", Command.SCREEN, 2);
     private static final Command CLEAR = new Command("Очистить", Command.SCREEN, 4);
     private static final Command MORE = new Command("Ещё треки", Command.SCREEN, 4);
-    private static final Command SCAN = new Command("Сканировать музыку", Command.SCREEN, 2);
+    private static final Command SCAN = new Command("Сканировать всю память", Command.SCREEN, 3);
+    private static final Command SCAN_FOLDER = new Command("Сканировать эту папку", Command.SCREEN, 2);
 
     public void startApp() {
         display = Display.getDisplay(this);
@@ -282,6 +283,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         folderEntries = entries;
         folderList.addCommand(ADD);
+        folderList.addCommand(SCAN_FOLDER);
         folderList.addCommand(SCAN);
         folderList.addCommand(BACK);
         folderList.setCommandListener(this);
@@ -341,28 +343,55 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
     }
 
-    /**
-     * Scan all JSR-75 storage roots in the background. Each directory is closed
-     * before descending further to avoid exhausting the phone's file handles.
-     */
+    /** Scan every storage root. */
     private void scanLocalMusic() {
-        final Alert progress = new Alert("Моя музыка", "Сканируем память телефона...", null, AlertType.INFO);
+        startLocalScan(null, true);
+    }
+
+    /** Scan only the folder currently open in the folder browser. */
+    private void scanCurrentFolder() {
+        String target = currentFolder;
+        if (target == null || target.length() == 0) {
+            int n = folderList == null ? -1 : folderList.getSelectedIndex();
+            if (n < 0 || n >= folderEntries.size()) {
+                alert("Сканирование папки", "Откройте нужную папку или выберите карту памяти.");
+                return;
+            }
+            String selected = (String)folderEntries.elementAt(n);
+            if ("..".equals(selected)) {
+                alert("Сканирование папки", "Сначала откройте нужную папку.");
+                return;
+            }
+            target = selected;
+        }
+        if (!target.endsWith("/")) target += "/";
+        startLocalScan(target, false);
+    }
+
+    private void startLocalScan(final String target, final boolean allRoots) {
+        final String title = allRoots ? "Сканируем всю память..." : "Сканируем выбранную папку...";
+        final Alert progress = new Alert("Моя музыка", title, null, AlertType.INFO);
         progress.setTimeout(Alert.FOREVER);
         display.setCurrent(progress);
         Thread scanner = new Thread(new Runnable() {
             public void run() {
                 final int[] counts = new int[] { 0, 0, 0 };
                 try {
-                    Enumeration roots = FileSystemRegistry.listRoots();
-                    while (roots.hasMoreElements() && counts[2] < 10000) {
-                        String root = (String)roots.nextElement();
-                        String uri = "file:///" + root;
-                        scanMusicDirectory(uri, 0, counts);
+                    if (allRoots) {
+                        Enumeration roots = FileSystemRegistry.listRoots();
+                        while (roots.hasMoreElements() && counts[2] < 10000) {
+                            String root = (String)roots.nextElement();
+                            String uri = root.startsWith("file:///") ? root : "file:///" + root;
+                            if (!uri.endsWith("/")) uri += "/";
+                            scanMusicDirectory(uri, 0, counts);
+                        }
+                    } else {
+                        scanMusicDirectory(target, 0, counts);
                     }
                 } catch (final Exception error) {
                     display.callSerially(new Runnable() {
                         public void run() {
-                            alert("Сканирование", "Не удалось прочитать память: " + error.toString());
+                            alert("Сканирование", "Не удалось прочитать папку: " + error.toString());
                         }
                     });
                     return;
@@ -372,8 +401,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                         saveVector(LIBRARY_STORE, library);
                         alert("Сканирование завершено",
                             "Найдено аудиофайлов: " + counts[0] +
-                            "\\nНовых добавлено: " + counts[1] +
-                            "\\nВсего в «Моей музыке»: " + library.size());
+                            "\nНовых добавлено: " + counts[1] +
+                            "\nВсего в «Моей музыке»: " + library.size());
                         showLibrary();
                     }
                 });
@@ -1307,6 +1336,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else showSettings();
         } else if (d == folderList) {
             if (c == SCAN) scanLocalMusic();
+            else if (c == SCAN_FOLDER) scanCurrentFolder();
             else if (c == ADD || c == List.SELECT_COMMAND) openFolderSelection();
         } else if (d == trackList) {
             if (c == PLAY || c == List.SELECT_COMMAND) playFrom(library, trackList.getSelectedIndex());
