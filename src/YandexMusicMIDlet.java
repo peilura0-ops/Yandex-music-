@@ -38,6 +38,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private InputStream activeStream;
     private FileConnection activeFile;
     private VolumeControl volume;
+    private boolean volumeUnavailable = false;
     private boolean paused = false;
     private boolean repeat = false;
     private boolean shuffle = false;
@@ -433,6 +434,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             player.realize();
             player.prefetch();
             volume = (VolumeControl)player.getControl("VolumeControl");
+            volumeUnavailable = (volume == null);
             if (volume != null) volume.setLevel(75);
             duration = player.getDuration();
             player.start();
@@ -466,7 +468,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     }
 
     private void changeVolume(int delta) {
-        if (volume == null) { alert("Громкость", "Регулировка недоступна для этого плеера."); return; }
+        if (volume == null) { volumeUnavailable = true; if (playerCanvas != null) playerCanvas.repaint(); return; }
         int level = volume.getLevel() + delta;
         if (level < 0) level = 0;
         if (level > 100) level = 100;
@@ -511,10 +513,10 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             g.setFont(Font.getFont(Font.FACE_SYSTEM,Font.STYLE_PLAIN,Font.SIZE_SMALL));
             g.drawString("← / →  предыдущий / следующий",12,225,Graphics.LEFT|Graphics.TOP);
             g.drawString("4 / 6  перемотка на 10 сек",12,241,Graphics.LEFT|Graphics.TOP);
-            g.drawString("↑ / ↓  громкость     5  стоп",12,257,Graphics.LEFT|Graphics.TOP);
+            g.drawString(volume == null ? "Боковые клавиши телефона — звук" : "↑ / ↓  громкость     5  стоп",12,257,Graphics.LEFT|Graphics.TOP);
             g.drawString("OK  пауза / продолжить",12,273,Graphics.LEFT|Graphics.TOP);
             g.setColor(255,120,88);
-            g.drawString("Громкость: "+(volume == null ? "--" : volume.getLevel()+"%"),12,h-25,Graphics.LEFT|Graphics.TOP);
+            g.drawString("Громкость: "+(volume == null ? "клавишами телефона" : volume.getLevel()+"%"),12,h-25,Graphics.LEFT|Graphics.TOP);
         }
         protected void keyPressed(int keyCode) {
             int action = getGameAction(keyCode);
@@ -548,7 +550,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         try { if (activeStream != null) activeStream.close(); } catch (Exception e) { }
         try { if (activeFile != null) activeFile.close(); } catch (Exception e) { }
-        activeStream = null; activeFile = null; volume = null;
+        activeStream = null; activeFile = null; volume = null; volumeUnavailable = false;
         paused = false;
     }
 
@@ -1201,7 +1203,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
             else if (n == 7) showUrlEntry();
             else showSettings();
         } else if (d == folderList) {
-            if (c == ADD || c == List.SELECT_COMMAND) openFolderSelection();
+            if (c == SCAN) scanLocalMusic();
+            else if (c == ADD || c == List.SELECT_COMMAND) openFolderSelection();
         } else if (d == trackList) {
             if (c == PLAY || c == List.SELECT_COMMAND) playFrom(library, trackList.getSelectedIndex());
             else if (c == ADD_TO_LIST) addCurrentToPlaylist();
