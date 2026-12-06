@@ -31,10 +31,10 @@ jobs:
         run: |
           set -euo pipefail
           jar cfm build/unverified.jar manifest.mf -C build/classes .
-          cat > build/proguard.pro <<'EOF'
-          -injars build/unverified.jar
-          -outjars dist/OpenMusicPlayer.jar
-          -libraryjars <java.home>/lib/rt.jar
+          cat > build/proguard.pro <<EOF
+          -injars $PWD/build/unverified.jar
+          -outjars $PWD/dist/OpenMusicPlayer.jar
+          -libraryjars $JAVA_HOME/jre/lib/rt.jar
           -dontshrink
           -dontoptimize
           -dontobfuscate
@@ -42,7 +42,7 @@ jobs:
           -dontwarn **
           -keep public class YandexMusicMIDlet extends javax.microedition.midlet.MIDlet { public <init>(); public void startApp(); public void pauseApp(); public void destroyApp(boolean); }
           EOF
-          for j in build/lib/*.jar; do echo "-libraryjars $j" >> build/proguard.pro; done
+          for j in "$PWD"/build/lib/*.jar; do echo "-libraryjars $j" >> build/proguard.pro; done
           java -cp "build/lib/*" proguard.ProGuard @build/proguard.pro
           SIZE=$(stat -c%s dist/OpenMusicPlayer.jar)
           cat > dist/OpenMusicPlayer.jad <<EOF
