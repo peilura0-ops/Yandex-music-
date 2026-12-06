@@ -82,6 +82,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     private static final Command ADD_TO_LIST = new Command("Добавить текущий", Command.SCREEN, 2);
     private static final Command CLEAR = new Command("Очистить", Command.SCREEN, 4);
     private static final Command MORE = new Command("Ещё треки", Command.SCREEN, 4);
+    private static final Command SCAN = new Command("Сканировать музыку", Command.SCREEN, 2);
 
     public void startApp() {
         display = Display.getDisplay(this);
@@ -279,6 +280,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         folderEntries = entries;
         folderList.addCommand(ADD);
+        folderList.addCommand(SCAN);
         folderList.addCommand(BACK);
         folderList.setCommandListener(this);
         display.setCurrent(folderList);
@@ -318,6 +320,90 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         if (!library.contains(uri)) {
             library.addElement(uri);
             saveVector(LIBRARY_STORE, library);
+        }
+    }
+
+    /**
+     * Scan all JSR-75 storage roots in the background. Each directory is closed
+     * before descending further to avoid exhausting the phone's file handles.
+     */
+    private void scanLocalMusic() {
+        final Alert progress = new Alert("Моя музыка", "Сканируем память телефона...", null, AlertType.INFO);
+        progress.setTimeout(Alert.FOREVER);
+        display.setCurrent(progress);
+        Thread scanner = new Thread(new Runnable() {
+            public void run() {
+                final int[] counts = new int[] { 0, 0, 0 };
+                try {
+                    Enumeration roots = FileSystemRegistry.listRoots();
+                    while (roots.hasMoreElements() && counts[2] < 10000) {
+                        String root = (String)roots.nextElement();
+                        String uri = "file:///" + root;
+                        scanMusicDirectory(uri, 0, counts);
+                    }
+                } catch (final Exception error) {
+                    display.callSerially(new Runnable() {
+                        public void run() {
+                            alert("Сканирование", "Не удалось прочитать память: " + error.toString());
+                        }
+                    });
+                    return;
+                }
+                display.callSerially(new Runnable() {
+                    public void run() {
+                        saveVector(LIBRARY_STORE, library);
+                        alert("Сканирование завершено",
+                            "Найдено аудиофайлов: " + counts[0] +
+                            "\\nНовых добавлено: " + counts[1] +
+                            "\\nВсего в «Моей музыке»: " + library.size());
+                        showLibrary();
+                    }
+                });
+            }
+        });
+        scanner.start();
+    }
+
+    private void scanMusicDirectory(String uri, int depth, int[] counts) {
+        if (depth > 12 || counts[2] >= 10000) return;
+        FileConnection directory = null;
+        Vector children = new Vector();
+        try {
+            directory = (FileConnection)Connector.open(uri, Connector.READ);
+            if (!directory.isDirectory()) return;
+            Enumeration names = directory.list();
+            while (names.hasMoreElements() && counts[2] < 10000) {
+                String name = (String)names.nextElement();
+                children.addElement(uri + name);
+                counts[2]++;
+            }
+        } catch (Exception ignored) {
+            // Some system and protected folders cannot be read; continue elsewhere.
+        } finally {
+            try { if (directory != null) directory.close(); } catch (Exception ignored) { }
+        }
+
+        for (int i = 0; i < children.size() && counts[2] < 10000; i++) {
+            String child = (String)children.elementAt(i);
+            FileConnection entry = null;
+            boolean isDirectory = false;
+            try {
+                entry = (FileConnection)Connector.open(child, Connector.READ);
+                isDirectory = entry.isDirectory();
+            } catch (Exception ignored) {
+            } finally {
+                try { if (entry != null) entry.close(); } catch (Exception ignored) { }
+            }
+
+            if (isDirectory) {
+                scanMusicDirectory(child, depth + 1, counts);
+            } else if (isAudio(child)) {
+                counts[0]++;
+                if (!library.contains(child)) {
+                    library.addElement(child);
+                    counts[1]++;
+                }
+            }
         }
     }
 
