@@ -428,7 +428,7 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 activeFile = (FileConnection)Connector.open(currentUrl, Connector.READ);
                 activeStream = activeFile.openInputStream();
                 player = Manager.createPlayer(activeStream, contentType(currentUrl));
-            } else if (currentUrl.indexOf("storage.jamendo.com") >= 0) {
+            } else if (currentUrl.indexOf("jamendo.com") >= 0) {
                 player = createJamendoStreamPlayer(currentUrl);
             } else {
                 player = Manager.createPlayer(currentUrl);
@@ -452,6 +452,11 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
     /**
      * Resolve Jamendo HTTPS/CDN redirects through JSR-118, then pass an
      * explicitly typed MP3 stream to MMAPI.
+     */
+    /**
+     * Resolve Jamendo redirects. Prefer a URL locator because some older
+     * Nokia MMAPI implementations cannot create a player from a network
+     * InputStream even when the stream itself is valid MP3.
      */
     private Player createJamendoStreamPlayer(String url) throws Exception {
         String target = url;
@@ -493,9 +498,24 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
                 throw new IOException("Jamendo вернул веб-страницу вместо MP3.");
             }
 
-            activeHttp = connection;
-            activeStream = connection.openInputStream();
-            return Manager.createPlayer(activeStream, "audio/mpeg");
+            try {
+                Player directPlayer = Manager.createPlayer(target);
+                connection.close();
+                return directPlayer;
+            } catch (Exception directError) {
+                activeHttp = connection;
+                activeStream = connection.openInputStream();
+                try {
+                    return Manager.createPlayer(activeStream, "audio/mpeg");
+                } catch (Exception streamError) {
+                    try { activeStream.close(); } catch (Exception ignored) { }
+                    try { connection.close(); } catch (Exception ignored) { }
+                    activeStream = null;
+                    activeHttp = null;
+                    throw new IOException("MMAPI не принял поток Jamendo. URL-плеер: " +
+                        directError.toString() + "; поток: " + streamError.toString());
+                }
+            }
         }
         throw new IOException("Слишком много перенаправлений Jamendo.");
     }
