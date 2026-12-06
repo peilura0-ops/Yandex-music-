@@ -840,9 +840,8 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         }
         queueIndex = index;
         currentTitle = jamendoDisplayTitle(index);
-        String license = (String)jamendoLicenses.elementAt(index);
+        // Keep license metadata in jamendoLicenses; never let a license popup cover playback status.
         playCurrent();
-        if (license.length() > 0) alert("Лицензия / источник", currentTitle + "\nJamendo / Creative Commons:\n" + license);
     }
 
     private class JamendoCanvas extends Canvas {
