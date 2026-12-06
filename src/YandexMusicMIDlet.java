@@ -323,9 +323,20 @@ public class YandexMusicMIDlet extends MIDlet implements CommandListener, Player
         final String hex = "0123456789ABCDEF";
         for (int i = 0; i < bytes.length; i++) {
             int c = bytes[i] & 255;
-            boolean safe = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-                (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' ||
-                c == '~' || c == '!' || c == '
+            boolean safe = (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+                (c >= 48 && c <= 57) || c == 45 || c == 95 || c == 46 ||
+                c == 126 || c == 33 || c == 36 || c == 38 || c == 39 ||
+                c == 40 || c == 41 || c == 42 || c == 43 || c == 44 ||
+                c == 59 || c == 61 || c == 58 || c == 64 || c == 47;
+            if (safe) out.append((char)c);
+            else {
+                out.append('%');
+                out.append(hex.charAt((c >> 4) & 15));
+                out.append(hex.charAt(c & 15));
+            }
+        }
+        return out.toString();
+    }
 
     private Vector folderEntries = new Vector();
 
