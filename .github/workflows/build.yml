@@ -1,4 +1,4 @@
-name: Build Nokia 5730 MIDlet
+name: Build Open Music Player 5730
 on:
   push:
     branches: [main]
@@ -33,7 +33,7 @@ jobs:
           jar cfm build/unverified.jar manifest.mf -C build/classes .
           cat > build/proguard.pro <<'EOF'
           -injars build/unverified.jar
-          -outjars dist/YandexMusic.jar
+          -outjars dist/OpenMusicPlayer.jar
           -libraryjars <java.home>/lib/rt.jar
           -dontshrink
           -dontoptimize
@@ -44,25 +44,24 @@ jobs:
           EOF
           for j in build/lib/*.jar; do echo "-libraryjars $j" >> build/proguard.pro; done
           java -cp "build/lib/*" proguard.ProGuard @build/proguard.pro
-          SIZE=$(stat -c%s dist/YandexMusic.jar)
-          cat > dist/YandexMusic.jad <<EOF
-          MIDlet-Name: Yandex Music 5730
-          MIDlet-Version: 0.4.0
+          SIZE=$(stat -c%s dist/OpenMusicPlayer.jar)
+          cat > dist/OpenMusicPlayer.jad <<EOF
+          MIDlet-Name: Open Music Player 5730
+          MIDlet-Version: 0.5.0
           MIDlet-Vendor: Peilura0
-          MIDlet-1: Yandex Music, , YandexMusicMIDlet
-          MIDlet-Jar-URL: YandexMusic.jar
+          MIDlet-1: Open Music Player, , YandexMusicMIDlet
+          MIDlet-Jar-URL: OpenMusicPlayer.jar
           MIDlet-Jar-Size: $SIZE
           MicroEdition-Profile: MIDP-2.0
           MicroEdition-Configuration: CLDC-1.1
           MIDlet-Permissions: javax.microedition.io.Connector.file.read
           EOF
-          cp manifest.mf dist/META-INF-MANIFEST.mf
-          jar tf dist/YandexMusic.jar
-          test -s dist/YandexMusic.jar
-          test -s dist/YandexMusic.jad
+          jar tf dist/OpenMusicPlayer.jar
+          test -s dist/OpenMusicPlayer.jar
+          test -s dist/OpenMusicPlayer.jad
       - uses: actions/upload-artifact@v4
         with:
-          name: YandexMusic5730-0.4.0
+          name: OpenMusicPlayer5730-0.5.0
           path: dist/*
           if-no-files-found: error
           retention-days: 30
