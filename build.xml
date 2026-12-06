@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project name="YandexMusic5730" default="help" basedir=".">
+  <property name="src.dir" value="src"/>
+  <property name="classes.dir" value="build/classes"/>
+  <property name="dist.dir" value="dist"/>
   <target name="help">
-    <echo>Yandex Music 5730 targets MIDP 2.0 / CLDC 1.1.</echo>
-    <echo>Set up a Java ME Wireless Toolkit and preverifier to build the installable JAR/JAD.</echo>
-    <echo>This project source has not yet been compiled or tested on the Nokia handset.</echo>
+    <echo>Targets Nokia 5730: MIDP 2.0 / CLDC 1.1, MMAPI (JSR-135), optional JSR-75.</echo>
+    <echo>Compile with a Java ME SDK whose boot classpath contains CLDC, MIDP, MMAPI and JSR-75 APIs.</echo>
+    <echo>Run the SDK preverifier, package classes with manifest.mf, then set the real JAR size in YandexMusic.jad.</echo>
+    <echo>Source has not been compiled or tested on hardware yet.</echo>
+  </target>
+  <target name="clean">
+    <delete dir="${classes.dir}"/>
+    <delete dir="${dist.dir}"/>
   </target>
 </project>
